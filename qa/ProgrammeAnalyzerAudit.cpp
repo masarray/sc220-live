@@ -1,4 +1,5 @@
 #include "ScopeTap.h"
+#include "ProgrammeBandTelemetry.h"
 
 #include <juce_dsp/juce_dsp.h>
 
@@ -7,8 +8,58 @@
 #include <cmath>
 #include <iostream>
 
+namespace {
+bool checkBands (double rate)
+{
+    using Bands = askp::live::ProgrammeBandTelemetry;
+    Bands inPhase, antiPhase;
+    inPhase.prepare (rate);
+    antiPhase.prepare (rate);
+    std::array<float, 512> left {}, right {};
+    std::array<float, Bands::bandCount> db1 {}, db2 {}, activity1 {}, activity2 {};
+    std::uint64_t g1 = 0, g2 = 0;
+    std::uint64_t frame = 0;
+    constexpr int sizes[] = { 64, 64, 128, 128, 256, 512, 127, 127 };
+    for (int block = 0; block < 600; ++block)
+    {
+        if (block == 300)
+        {
+            inPhase.reset();
+            antiPhase.reset();
+            if (inPhase.read (db1, g1) || antiPhase.read (db2, g2)) return false;
+        }
+        const int n = sizes[block % 8];
+        for (int i = 0; i < n; ++i, ++frame)
+        {
+            const double phase = 2.0 * juce::MathConstants<double>::pi * 1250.0
+                               * static_cast<double> (frame) / rate;
+            left[static_cast<std::size_t> (i)] = static_cast<float> (0.25 * std::sin (phase));
+            right[static_cast<std::size_t> (i)] = -left[static_cast<std::size_t> (i)];
+        }
+        inPhase.process (left.data(), left.data(), n);
+        antiPhase.process (left.data(), right.data(), n);
+        if (! inPhase.read (db1, g1) || ! antiPhase.read (db2, g2) || g1 != g2) return false;
+        inPhase.readActivity (activity1);
+        antiPhase.readActivity (activity2);
+        for (std::size_t i = 0; i < Bands::bandCount; ++i)
+            if (! std::isfinite (db1[i]) || ! std::isfinite (activity1[i])
+                || std::abs (db1[i] - db2[i]) > 0.0001f
+                || std::abs (activity1[i] - activity2[i]) > 0.0001f)
+                return false;
+    }
+    return std::distance (db1.begin(), std::max_element (db1.begin(), db1.end())) == 7;
+}
+} // namespace
+
 int main()
 {
+    for (const double rate : { 44100.0, 48000.0, 96000.0 })
+        if (! checkBands (rate))
+        {
+            std::cerr << "Production band telemetry failed at " << rate << " Hz\n";
+            return 3;
+        }
+
     constexpr int fftOrder = 10;
     constexpr int fftSize = 1 << fftOrder;
     constexpr double sampleRate = 48000.0;

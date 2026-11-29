@@ -65,6 +65,7 @@ public:
         calibratedPower.fill (0.0);
         fastPower.fill (0.0);
         powerInitialised = false;
+        cachedBlockSamples = 0;
         for (auto& value : publishedDb)
             value.store (-120.0f, std::memory_order_relaxed);
         for (auto& value : publishedActivity)
@@ -78,43 +79,49 @@ public:
         if (left == nullptr || right == nullptr || samples <= 0)
             return;
 
-        std::array<double, bandCount> energy {};
-        for (int sample = 0; sample < samples; ++sample)
+        // Cache envelope coefficients for the usual fixed ASIO block size.
+        // Recompute on a size change; no approximation of the time constants.
+        if (cachedBlockSamples != samples)
         {
-            const float inputLeft = left[sample];
-            const float inputRight = right[sample];
-
+            cachedBlockSamples = samples;
+            calibratedCoefficient = std::exp (
+                -static_cast<double> (samples) / (sampleRate * calibratedSmoothingSeconds));
             for (std::size_t band = 0; band < bandCount; ++band)
             {
-                const float filteredLeft = processSample (
-                    inputLeft, coefficients[band], states[0][band]);
-                const float filteredRight = processSample (
-                    inputRight, coefficients[band], states[1][band]);
-
-                energy[band] += 0.5 * (
-                    static_cast<double> (filteredLeft) * filteredLeft
-                    + static_cast<double> (filteredRight) * filteredRight);
+                const double position = static_cast<double> (band)
+                                      / static_cast<double> (bandCount - 1);
+                const double fastAttackSeconds = 0.012 - 0.006 * position;
+                const double fastReleaseSeconds = 0.110 - 0.055 * position;
+                attackCoefficients[band] = std::exp (
+                    -static_cast<double> (samples) / (sampleRate * fastAttackSeconds));
+                releaseCoefficients[band] = std::exp (
+                    -static_cast<double> (samples) / (sampleRate * fastReleaseSeconds));
             }
         }
 
         const double inverseSamples = 1.0 / static_cast<double> (samples);
-        const double calibratedCoefficient = std::exp (
-            -static_cast<double> (samples) / (sampleRate * calibratedSmoothingSeconds));
-
+        // Band-major traversal keeps each stereo filter's state in local
+        // variables across the whole block. Preserve per-band sample order,
+        // stereo power and the existing direct-form recurrence.
         for (std::size_t band = 0; band < bandCount; ++band)
         {
-            const double blockPower = energy[band] * inverseSamples;
-            const double position = static_cast<double> (band)
-                                  / static_cast<double> (bandCount - 1);
-
-            // Fast activity follows the musical role of each region: bass keeps
-            // a little weight; upper percussion reacts and releases faster.
-            const double fastAttackSeconds = 0.012 - 0.006 * position;
-            const double fastReleaseSeconds = 0.110 - 0.055 * position;
-            const double fastSeconds = blockPower > fastPower[band]
-                ? fastAttackSeconds : fastReleaseSeconds;
-            const double fastCoefficient = std::exp (
-                -static_cast<double> (samples) / (sampleRate * fastSeconds));
+            auto leftState = states[0][band];
+            auto rightState = states[1][band];
+            const auto& coefficient = coefficients[band];
+            double energy = 0.0;
+            for (int sample = 0; sample < samples; ++sample)
+            {
+                const float filteredLeft = processSample (left[sample], coefficient, leftState);
+                const float filteredRight = processSample (right[sample], coefficient, rightState);
+                energy += 0.5 * (
+                    static_cast<double> (filteredLeft) * filteredLeft
+                    + static_cast<double> (filteredRight) * filteredRight);
+            }
+            states[0][band] = leftState;
+            states[1][band] = rightState;
+            const double blockPower = energy * inverseSamples;
+            const double fastCoefficient = blockPower > fastPower[band]
+                ? attackCoefficients[band] : releaseCoefficients[band];
 
             if (! powerInitialised)
             {
@@ -295,6 +302,10 @@ private:
     std::array<double, bandCount> fastPower {};
     std::array<float, bandCount> pinkCalibrationDb {};
     bool powerInitialised = false;
+    int cachedBlockSamples = 0;
+    double calibratedCoefficient = 0.0;
+    std::array<double, bandCount> attackCoefficients {};
+    std::array<double, bandCount> releaseCoefficients {};
     std::array<std::atomic<float>, bandCount> publishedDb {};
     std::array<std::atomic<float>, bandCount> publishedActivity {};
     std::atomic<std::uint64_t> publishedGeneration { 0 };

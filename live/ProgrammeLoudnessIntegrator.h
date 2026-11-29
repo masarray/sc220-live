@@ -31,6 +31,7 @@ public:
         segmentLength.fill (0);
         histogramEnergy.fill (0.0);
         histogramCount.fill (0);
+        absoluteEnergy = 0.0;
         currentSegmentEnergy = 0.0;
         currentSegmentLength = 0;
         segmentWrite = 0;
@@ -116,39 +117,50 @@ private:
         const int bin = std::clamp (
             static_cast<int> ((blockLufs - histogramMinimumLufs) / histogramStepLu),
             0, histogramBins - 1);
-        histogramEnergy[static_cast<std::size_t> (bin)] += blockMeanEnergy;
-        ++histogramCount[static_cast<std::size_t> (bin)];
+        // Reverse-index Fenwick tree: a prefix is the loud-end suffix of
+        // the histogram. No subtraction of nearly equal cumulative energies.
+        absoluteEnergy += blockMeanEnergy;
+        for (int index = histogramBins - bin; index <= histogramBins;
+             index += index & -index)
+        {
+            histogramEnergy[static_cast<std::size_t> (index)] += blockMeanEnergy;
+            ++histogramCount[static_cast<std::size_t> (index)];
+        }
         ++acceptedBlocks;
         recalculateIntegrated();
     }
 
     void recalculateIntegrated() noexcept
     {
-        double absoluteEnergy = 0.0;
-        std::uint64_t absoluteCount = 0;
-        for (std::size_t i = 0; i < histogramEnergy.size(); ++i)
-        {
-            absoluteEnergy += histogramEnergy[i];
-            absoluteCount += histogramCount[i];
-        }
-        if (absoluteCount == 0)
+        if (acceptedBlocks == 0)
             return;
 
         const float absoluteLufs = lufsFromEnergy (
-            absoluteEnergy / static_cast<double> (absoluteCount));
+            absoluteEnergy / static_cast<double> (acceptedBlocks));
         const float relativeThreshold = std::max (
             absoluteGateLufs, absoluteLufs + relativeGateLu);
 
-        double gatedEnergy = 0.0;
-        std::uint64_t gatedCount = 0;
-        for (int bin = 0; bin < histogramBins; ++bin)
+        // Preserve the previous float bin-edge comparison, including equality.
+        // Find the first included bin without a linear histogram scan.
+        int low = 0;
+        int high = histogramBins;
+        while (low < high)
         {
+            const int bin = low + (high - low) / 2;
             const float binCentre = histogramMinimumLufs
                                   + (static_cast<float> (bin) + 0.5f) * histogramStepLu;
             if (binCentre + histogramStepLu * 0.5f < relativeThreshold)
-                continue;
-            gatedEnergy += histogramEnergy[static_cast<std::size_t> (bin)];
-            gatedCount += histogramCount[static_cast<std::size_t> (bin)];
+                low = bin + 1;
+            else
+                high = bin;
+        }
+
+        double gatedEnergy = 0.0;
+        std::uint64_t gatedCount = 0;
+        for (int index = histogramBins - low; index > 0; index -= index & -index)
+        {
+            gatedEnergy += histogramEnergy[static_cast<std::size_t> (index)];
+            gatedCount += histogramCount[static_cast<std::size_t> (index)];
         }
 
         integrated = gatedCount > 0
@@ -160,8 +172,10 @@ private:
     int hopSamples = 4800;
     std::array<double, 4> segmentEnergy {};
     std::array<int, 4> segmentLength {};
-    std::array<double, histogramBins> histogramEnergy {};
-    std::array<std::uint64_t, histogramBins> histogramCount {};
+    // Index zero is unused by the reverse Fenwick tree.
+    std::array<double, histogramBins + 1> histogramEnergy {};
+    std::array<std::uint64_t, histogramBins + 1> histogramCount {};
+    double absoluteEnergy = 0.0;
     double currentSegmentEnergy = 0.0;
     int currentSegmentLength = 0;
     int segmentWrite = 0;

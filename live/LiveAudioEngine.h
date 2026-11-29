@@ -3,6 +3,7 @@
 #include "MusicalNoiseClean.h"
 #include "EnhancerEngineBridge.h"
 #include "InputVst3Rack.h"
+#include "LiveVst3Slot.h"
 #include "SmartPleasantPresence.h"
 #include "MonitorOutputClient.h"
 #include "PcAudioLoopbackCapture.h"
@@ -105,7 +106,7 @@ public:
     // Audited, immutable sibling plugin catalogue: only known bundle names
     // below our own portable Plugins/ directory; no system-wide VST3 scan.
     juce::File getBundledFxFile (const juce::String& pluginName) const;
-    void removeChannelFx (int channel, int slot);
+    bool removeChannelFx (int channel, int slot);
     void setChannelFxBypassed (int channel, int slot, bool bypass) noexcept;
     bool isChannelFxBypassed (int channel, int slot) const noexcept;
     bool hasChannelFx (int channel, int slot) const noexcept;
@@ -285,7 +286,7 @@ private:
                        float preLimiterPeakDb) noexcept;
     void refreshDeviceStatus();
     void publishLatencyEstimate() noexcept;
-    bool quiesceForPluginSwap() noexcept;
+    void collectRetiredFx();
     juce::String applyDeviceSelection (const juce::String* inputName,
                                        const juce::String* outputName);
     void updateInputTrimRouting() noexcept;
@@ -316,11 +317,11 @@ private:
     SmoothDownwardExpander expander;
     EnhancerEngineBridge voiceEnhancerBridge;
     EnhancerEngineBridge musicEnhancerBridge;
-    InputVst3Rack voiceVst3; // Voice FX1: retained for generated-UI compatibility.
-    std::array<InputVst3Rack, 2> voiceExtraVst3; // Voice FX2 / FX3.
-    std::array<InputVst3Rack, 3> musicVst3;      // PC Music FX1 / FX2 / FX3.
-    InputVst3Rack& rackAt (int channel, int slot) noexcept;
-    const InputVst3Rack& rackAt (int channel, int slot) const noexcept;
+    LiveVst3Slot voiceVst3; // Voice FX1: retained for generated-UI compatibility.
+    std::array<LiveVst3Slot, 2> voiceExtraVst3; // Voice FX2 / FX3.
+    std::array<LiveVst3Slot, 3> musicVst3;      // PC Music FX1 / FX2 / FX3.
+    LiveVst3Slot& rackAt (int channel, int slot) noexcept;
+    const LiveVst3Slot& rackAt (int channel, int slot) const noexcept;
     // Frozen-profile upper-band suppressor: per-engine audio-thread state,
     // never function-static shared across multiple engine instances/devices.
     float p6bLow1L = 0.0f, p6bLow2L = 0.0f;
@@ -372,9 +373,8 @@ private:
     std::atomic<bool> loudnessReady { false };
     std::atomic<bool> loudnessResetRequested { false };
 
-    // Active callbacks never wait; the UI swaps a fully prepared VST only
-    // after the in-flight count drains, then destroys the previous processor.
-    std::atomic<bool> vstSwapSuspended { false };
+    // ASIO watchdog observes callback lifetime; individual slots own their
+    // publication and retirement. There is no mixer-wide plugin swap mute.
     std::atomic<int> audioCallbacksInFlight { 0 };
     std::atomic<bool> callbackRegistered { false };
     std::atomic<bool> running { false };

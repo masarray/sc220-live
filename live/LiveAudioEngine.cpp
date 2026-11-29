@@ -166,22 +166,11 @@ bool LiveAudioEngine::initialise (const juce::XmlElement* savedDeviceState)
     return error.isEmpty();
 }
 
-bool LiveAudioEngine::quiesceForPluginSwap() noexcept
+void LiveAudioEngine::collectRetiredFx()
 {
-    // This gate is checked before any mutable plugin or DSP member is touched.
-    // Unlike removeAudioCallback(), it does NOT release/prepare the entire graph.
-    // Both atomic variables participate in one sequentially consistent order:
-    // either the callback observes suspension or this thread observes its entry.
-    // Acquire/release on two distinct atomics alone permits store-buffering.
-    vstSwapSuspended.store (true, std::memory_order_seq_cst);
-    for (int attempt = 0; attempt < 500; ++attempt)
-    {
-        if (audioCallbacksInFlight.load (std::memory_order_seq_cst) == 0)
-            return true;
-        juce::Thread::sleep (1); // Message thread only, never the audio callback.
-    }
-    vstSwapSuspended.store (false, std::memory_order_seq_cst);
-    return false; // Refuse to destroy a processor while its callback may be stuck.
+    voiceVst3.collectRetired();
+    for (auto& effect : voiceExtraVst3) effect.collectRetired();
+    for (auto& effect : musicVst3) effect.collectRetired();
 }
 
 void LiveAudioEngine::publishLatencyEstimate() noexcept
@@ -203,13 +192,13 @@ void LiveAudioEngine::publishLatencyEstimate() noexcept
                                    std::memory_order_relaxed);
 }
 
-InputVst3Rack& LiveAudioEngine::rackAt (int channel, int slot) noexcept
+LiveVst3Slot& LiveAudioEngine::rackAt (int channel, int slot) noexcept
 {
     jassert (channel >= 0 && channel < 2 && slot >= 0 && slot < fxSlotsPerChannel);
     return channel == 0 ? (slot == 0 ? voiceVst3 : voiceExtraVst3[static_cast<size_t>(slot - 1)])
                         : musicVst3[static_cast<size_t>(slot)];
 }
-const InputVst3Rack& LiveAudioEngine::rackAt (int channel, int slot) const noexcept
+const LiveVst3Slot& LiveAudioEngine::rackAt (int channel, int slot) const noexcept
 {
     jassert (channel >= 0 && channel < 2 && slot >= 0 && slot < fxSlotsPerChannel);
     return channel == 0 ? (slot == 0 ? voiceVst3 : voiceExtraVst3[static_cast<size_t>(slot - 1)])
@@ -266,24 +255,18 @@ juce::String LiveAudioEngine::loadChannelFx (int channel, int slot, const juce::
         candidate->releaseResources();
         return "ASIO device format changed during VST3 preparation; retry.";
     }
-    if (! quiesceForPluginSwap())
-    {
-        candidate->releaseResources();
-        return "Audio callback did not quiesce; existing FX preserved.";
-    }
-    rackAt (channel, slot).install (std::move (candidate), rate, block);
+    if (! rackAt (channel, slot).install (std::move (candidate), rate, block))
+        return "FX slot is retiring a previous processor or has an open editor; existing effect preserved.";
     publishLatencyEstimate();
-    vstSwapSuspended.store (false, std::memory_order_seq_cst);
     return {};
 }
-void LiveAudioEngine::removeChannelFx (int channel, int slot)
+bool LiveAudioEngine::removeChannelFx (int channel, int slot)
 {
     if (! juce::isPositiveAndBelow (channel, 2) || ! juce::isPositiveAndBelow (slot, fxSlotsPerChannel))
-        return;
-    if (! quiesceForPluginSwap()) return;
-    rackAt (channel, slot).clear();
+        return false;
+    if (! rackAt (channel, slot).clear()) return false;
     publishLatencyEstimate();
-    vstSwapSuspended.store (false, std::memory_order_seq_cst);
+    return true;
 }
 juce::String LiveAudioEngine::loadVoiceVst3 (const juce::File& file)
 {
@@ -644,9 +627,6 @@ void LiveAudioEngine::audioDeviceIOCallbackWithContext (
 
     const auto start = std::chrono::high_resolution_clock::now();
     clearOutputs (outputChannelData, numOutputChannels, numSamples);
-    if (vstSwapSuspended.load (std::memory_order_seq_cst))
-        return;
-
     if (! running.load() || ! engineEnabled.load() || numOutputChannels <= 0)
         return;
 

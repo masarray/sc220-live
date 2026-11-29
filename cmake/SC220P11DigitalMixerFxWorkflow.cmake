@@ -173,7 +173,10 @@ sc220_p11_range(_ui "FX context actions and replacement"
             else if (selected == 5)
             {
                 safe->channelInsertEditors[static_cast<size_t>(channel)][static_cast<size_t>(slot)].reset();
-                safe->audioEngine.removeChannelFx (channel, slot);
+                if (! safe->audioEngine.removeChannelFx (channel, slot))
+                    juce::AlertWindow::showMessageBoxAsync (
+                        juce::MessageBoxIconType::WarningIcon, "SC220 VST3 Insert",
+                        "FX slot is busy; the existing effect remains active.");
             }
             if (selected == 4 || selected == 5) safe->refreshChannelInserts();
         });

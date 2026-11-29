@@ -27,8 +27,9 @@ require("loadBundled" in bridge and "getParameters()" in bridge,
 require("voiceEnhancerBridge.loadBundled" in engine
         and "musicEnhancerBridge.loadBundled" in engine,
         "First-party VST3 must be loaded independently for both audio lanes")
-require("quiesceForPluginSwap" in engine,
-        "Third-party voice insert must maintain audio callback quiescence gate")
+require("LiveVst3Slot voiceVst3" in source("live/LiveAudioEngine.h")
+        and "vstSwapSuspended" not in engine,
+        "P20 must publish each slot without suspending the entire mixer")
 push=monitor.split("void MonitorOutputClient::push (",1)[1].split(
     "MonitorOutputClient::Status MonitorOutputClient::getStatus()",1)[0]
 require("enqueueFromAudioThread" in push and "AcquireSRWLock" not in push,
@@ -69,11 +70,17 @@ monitor = source("live/MonitorOutputClient.cpp")
 selection = monitor.split("MonitorOutputClient::selectOutputDevice (", 1)[1].split("MonitorOutputClient::push (", 1)[0]
 require("playbackLock" not in selection and "selectionLock" in selection,
         "UI endpoint selection must not wait for WASAPI driver/render lock")
-require("vstSwapSuspended.store (true, std::memory_order_seq_cst)" in engine
-        and "vstSwapSuspended.load (std::memory_order_seq_cst)" in engine
-        and "audioCallbacksInFlight.load (std::memory_order_seq_cst)" in engine
-        and "inFlight.fetch_add (1, std::memory_order_seq_cst)" in engine,
-        "VST3 swap gate and callback admission require a single total order")
+require("inFlight.fetch_add (1, std::memory_order_seq_cst)" in engine,
+        "ASIO watchdog callback lifetime must remain tracked")
+slot = source("live/LiveVst3Slot.h")
+publication = source("live/RealtimeSlotPublication.h")
+require("publication.publish (current.get())" in slot
+        and "publication.drained()" in slot and "retired.reset()" in slot
+        and "std::memory_order_seq_cst" in publication,
+        "P20 publication must defer old processor reclamation")
+slot_process = slot.split("    void process (", 1)[1].split("private:", 1)[0]
+require("ScopedLock" not in slot_process and "Lease lease" in slot_process,
+        "P20 slot processing must not take a control lock")
 
 # P18 capture safety: backing storage and FIFO reset require a closed/drained read gate.
 pc = source("live/PcAudioLoopbackCapture.cpp")

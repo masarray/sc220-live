@@ -1,4 +1,5 @@
 #include "InputVst3Rack.h"
+#include "LiveVst3Slot.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <cmath>
 #include <iostream>
@@ -64,6 +65,42 @@ int main (int argc, char** argv)
         if (checked == 0) return 7;
         std::cout << "PASS: variable-block stereo host, latency-aligned bypass (" << checked
                   << " samples), latency=" << latency << "\n";
+        // Actual production slot: repeatedly publish prepared sibling instances
+        // while the same audio signal continues, then remove to dry.
+        askp::live::LiveVst3Slot liveSlot;
+        liveSlot.prepare (48000.0, 256);
+        juce::AudioBuffer<float> liveBlock (2, 256);
+        for (int replacement = 0; replacement < 3; ++replacement)
+        {
+            askp::live::InputVst3Rack::PreparedInstance next;
+            if (askp::live::InputVst3Rack::createPrepared (plugin, 48000.0, 256, next).isNotEmpty()
+                || ! liveSlot.install (std::move (next), 48000.0, 256))
+                return 8;
+            for (int b = 0; b < 8; ++b)
+            {
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int s = 0; s < 256; ++s)
+                        liveBlock.setSample (ch, s, inputAt (ch, b * 256 + s));
+                liveSlot.process (liveBlock, midi);
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int s = 0; s < 256; ++s)
+                        if (! std::isfinite (liveBlock.getSample (ch, s))) return 9;
+            }
+        }
+        if (! liveSlot.clear()) return 10;
+        for (int b = 0; b < 3; ++b)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+                for (int s = 0; s < 256; ++s)
+                    liveBlock.setSample (ch, s, inputAt (ch, b * 256 + s));
+            liveSlot.process (liveBlock, midi);
+            if (b > 0)
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int s = 0; s < 256; ++s)
+                        if (std::abs (liveBlock.getSample (ch, s) - inputAt (ch, b * 256 + s)) > 1.0e-6f)
+                            return 11;
+        }
+        std::cout << "PASS: actual live slot replacement and dry removal\n";
         return 0;
     }
     if (argc != 2) { std::cerr << "Usage: smoke [--generic] <bundled .vst3 path>\n"; return 2; }

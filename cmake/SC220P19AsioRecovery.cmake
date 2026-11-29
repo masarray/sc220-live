@@ -27,7 +27,7 @@ p19_once(_engine "watchdog lifetime"
 [=[    return error.isEmpty();
 }
 
-bool LiveAudioEngine::quiesceForPluginSwap() noexcept]=]
+void LiveAudioEngine::collectRetiredFx()]=]
 [=[    if (asioTarget == nullptr)
         adoptAsioTarget();
     asioRecovery.reset (juce::Time::getMillisecondCounterHiRes(), completedAudioCallbacks.load());
@@ -35,7 +35,7 @@ bool LiveAudioEngine::quiesceForPluginSwap() noexcept]=]
     return error.isEmpty();
 }
 
-bool LiveAudioEngine::quiesceForPluginSwap() noexcept]=])
+void LiveAudioEngine::collectRetiredFx()]=])
 
 p19_once(_engine "shutdown"
 [=[void LiveAudioEngine::shutdown()
@@ -215,6 +215,7 @@ void LiveAudioEngine::endAsioSettings()
 
 void LiveAudioEngine::timerCallback()
 {
+    collectRetiredFx(); // Existing message-thread timer, no additional worker.
     if (! callbackRegistered.load() || asioSettingsOpen || asioRecoveryBusy)
         return;
     auto* device = deviceManager.getCurrentAudioDevice();

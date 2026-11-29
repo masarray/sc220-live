@@ -2,6 +2,7 @@
 #include "RealtimeReadGate.h"
 #include "CaptureSessionEpoch.h"
 #include "AsioRecoveryPolicy.h"
+#include "RealtimeSlotPublication.h"
 #include <atomic>
 #include <thread>
 #include <juce_core/juce_core.h>
@@ -18,6 +19,48 @@ int main()
         return true;
     };
     bool ok = true;
+    // Exact publication primitive, with forced old-reader overlap.
+    askp::live::RealtimeSlotPublication<int> published;
+    int oldValue = 11, newValue = 22;
+    published.publish (&oldValue);
+    {
+        askp::live::RealtimeSlotPublication<int>::Lease oldReader (published);
+        published.publish (&newValue);
+        ok &= check (! published.drained() && oldReader.get() == &oldValue,
+                     "Old processor remains owned while its callback reads it");
+        askp::live::RealtimeSlotPublication<int>::Lease newReader (published);
+        ok &= check (newReader.get() == &newValue, "New callback sees complete replacement");
+    }
+    ok &= check (published.drained(), "Retirement safe after readers release");
+    published.publish (nullptr);
+    {
+        askp::live::RealtimeSlotPublication<int>::Lease dry (published);
+        ok &= check (dry.get() == nullptr, "Removal publishes dry passthrough");
+    }
+    // Concurrent publish/reclaim of real heap storage; no destruction while
+    // the audio reader may still hold its snapshot.
+    std::atomic<bool> slotStop { false }, slotBad { false };
+    auto owned = std::make_unique<int> (12345);
+    published.publish (owned.get());
+    std::thread slotReader ([&]
+    {
+        while (! slotStop.load())
+        {
+            askp::live::RealtimeSlotPublication<int>::Lease read (published);
+            if (read.get() && *read.get() != 12345) slotBad.store (true);
+        }
+    });
+    for (int n = 0; n < 10000; ++n)
+    {
+        auto replacement = std::make_unique<int> (12345);
+        published.publish (replacement.get());
+        while (! published.drained()) std::this_thread::yield(); // test control only
+        owned = std::move (replacement);
+    }
+    slotStop.store (true);
+    slotReader.join();
+    published.publish (nullptr);
+    ok &= check (! slotBad.load(), "Concurrent publication preserves reader storage");
     using Recovery = askp::live::AsioRecoveryPolicy;
     using Action = Recovery::Action;
     Recovery recovery;

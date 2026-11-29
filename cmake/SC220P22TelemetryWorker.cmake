@@ -60,9 +60,15 @@ p22_once(_engine "    publishLatencyEstimate();\n    running.store (true);" [=[
         { processProgrammeTelemetry (left, right, frames, reset); });
     publishLatencyEstimate();
     running.store (true);]=])
-p22_once(_engine "void LiveAudioEngine::audioDeviceStopped()\n{" [=[
+p22_once(_engine [=[
 void LiveAudioEngine::audioDeviceStopped()
 {
+    running.store (false, std::memory_order_release);
+    deviceOpen.store (false, std::memory_order_release);]=] [=[
+void LiveAudioEngine::audioDeviceStopped()
+{
+    running.store (false, std::memory_order_release);
+    deviceOpen.store (false, std::memory_order_release);
     programmeTelemetry.stop();]=])
 p22_once(_engine "    deviceManager.closeAudioDevice();\n    voiceEnhancerBridge.release();"
                  "    deviceManager.closeAudioDevice();\n    programmeTelemetry.stop();\n    voiceEnhancerBridge.release();")
@@ -111,6 +117,9 @@ p22_once(_ui "const bool available = programmeBandTelemetry.read (rawDb, generat
              "const bool available = valid && programmeBandTelemetry.read (rawDb, generation);")
 p22_once(_ui "spectrumDisplay->updateFromTelemetry();" "spectrumDisplay->updateFromTelemetry (lastStatus.telemetryValid);")
 p22_once(_ui "sc220P3RuntimeState.momentaryLufs.load()" "(lastStatus.telemetryValid ? sc220P3RuntimeState.momentaryLufs.load() : -120.0f)")
+# Keep the compact footer readable: P99 rather than a second long CPU label.
+p22_once(_ui [=["CPU " + juce::String (lastStatus.cpuPercent, 1) + "%  "]=]
+             [=["CPU " + juce::String (lastStatus.cpuPercent, 1) + "% P99 " + juce::String (lastStatus.callbackP99Percent, 0) + "%  "]=])
 p22_once(_ui "    const juce::String health = asioHealth + \"  \"" [=[
     const juce::String meterHealth = lastStatus.running && ! lastStatus.telemetryAvailable
         ? "MTR OFF  " : lastStatus.telemetryDroppedBlocks > 0 ? "MTR GAP  " : "";

@@ -18,6 +18,8 @@ public:
     static_assert (std::atomic<float>::is_always_lock_free);
     struct Snapshot { float p95 = 0, p99 = 0, maximum = 0; std::uint64_t count = 0; };
 
+    CallbackDeadlineProfile() noexcept { reset(); }
+
     void reset() noexcept
     {
         for (auto& n : bins) n.store (0, std::memory_order_relaxed);

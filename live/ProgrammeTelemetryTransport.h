@@ -9,6 +9,13 @@
 #include <thread>
 #include <vector>
 
+#if defined(_WIN32)
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+#endif
+
 namespace askp::live {
 
 // SPSC, fixed storage after prepare. Device lifecycle must quiesce the sole
@@ -69,6 +76,11 @@ public:
                     read.store ((tail + 1) % slots.size(), std::memory_order_release);
                 }
             });
+#if defined(_WIN32)
+            // Best effort only. Never elevate metering above normal work.
+            // Native ASIO keeps its existing scheduling authority.
+            ::SetThreadPriority (worker.native_handle(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
             active.store (true, std::memory_order_release);
             return true;
         }

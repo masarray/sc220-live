@@ -82,6 +82,40 @@ int main()
         if (transport.available() || transport.valid()
             || transport.push (left.data(), right.data(), 64, false)) return 10;
     }
-    std::cout << "PASS: P22 callback histogram + stereo SPSC variable blocks, overflow, reset, restart\n";
+
+    // Independent fast producer stress: unique sequence and varying payloads
+    // detect stale/reordered/reused slots, not just identical stereo samples.
+    std::atomic<int> last { 0 };
+    std::atomic<int> observed { 0 };
+    error.store (false);
+    if (! transport.start (48000.0, 256, [&] (float* l, float* r, int n, bool reset) noexcept {
+        const int id = static_cast<int> (l[0]);
+        const int prev = last.load (std::memory_order_relaxed);
+        if (id <= prev || (! reset && id != prev + 1)) error.store (true);
+        for (int i = 0; i < n; ++i)
+            if (l[i] != static_cast<float> (id) + 0.25f * i || r[i] != -l[i])
+                error.store (true);
+        last.store (id);
+        ++observed;
+    })) return 11;
+    constexpr int attempts = 100000;
+    for (int id = 1; id <= attempts; ++id)
+    {
+        const int n = 64 + id % 193;
+        for (int i = 0; i < n; ++i)
+        {
+            left[static_cast<std::size_t> (i)] = static_cast<float> (id) + 0.25f * i;
+            right[static_cast<std::size_t> (i)] = -left[static_cast<std::size_t> (i)];
+        }
+        transport.push (left.data(), right.data(), n, false);
+        if (id % 100 == 0) std::this_thread::sleep_for (1ms);
+    }
+    left[0] = attempts + 1.0f;
+    right[0] = -left[0];
+    if (! waitFor ([&] { return transport.push (left.data(), right.data(), 1, true); })
+        || ! waitFor ([&] { return transport.valid() && last.load() == attempts + 1; })
+        || observed.load() < 2 || error.load()) return 12;
+    transport.stop();
+    std::cout << "PASS: P22 callback histogram + stereo SPSC variable blocks, overflow, reset, restart, 100000 stress attempts\n";
     return 0;
 }

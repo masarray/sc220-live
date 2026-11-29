@@ -25,6 +25,12 @@ add_executable(SC220LoudnessAudit qa/ProgrammeLoudnessAudit.cpp)
 target_include_directories(SC220LoudnessAudit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME SC220LoudnessAudit COMMAND SC220LoudnessAudit)
 
+find_package(Threads REQUIRED)
+add_executable(SC220RealtimeTelemetryAudit qa/RealtimeTelemetryAudit.cpp)
+target_include_directories(SC220RealtimeTelemetryAudit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(SC220RealtimeTelemetryAudit PRIVATE Threads::Threads)
+add_test(NAME SC220RealtimeTelemetryAudit COMMAND SC220RealtimeTelemetryAudit)
+
 add_executable(SC220ProgrammeAnalyzerAudit qa/ProgrammeAnalyzerAudit.cpp)
 target_include_directories(SC220ProgrammeAnalyzerAudit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/live")
 target_link_libraries(SC220ProgrammeAnalyzerAudit PRIVATE juce::juce_audio_utils juce::juce_dsp)

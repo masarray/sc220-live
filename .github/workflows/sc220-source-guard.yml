@@ -25,3 +25,7 @@ jobs:
         run: python3 qa/audit_sc220_asio_vst3.py
       - name: Verify canonical production-generated runtime and UI anchors
         run: cmake -P qa/verify_effective_cmake_pipeline.cmake
+      - name: Compile and run P22 portable realtime transport regression
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I. qa/RealtimeTelemetryAudit.cpp -o /tmp/sc220-p22-audit
+          /tmp/sc220-p22-audit

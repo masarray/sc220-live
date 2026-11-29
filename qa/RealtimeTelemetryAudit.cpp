@@ -1,0 +1,84 @@
+#include "live/ProgrammeTelemetryTransport.h"
+#include "live/CallbackDeadlineProfile.h"
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <iostream>
+#include <thread>
+
+namespace {
+using namespace std::chrono_literals;
+template<typename Predicate> bool waitFor (Predicate predicate)
+{
+    const auto end = std::chrono::steady_clock::now() + 5s;
+    while (! predicate() && std::chrono::steady_clock::now() < end)
+        std::this_thread::sleep_for (1ms);
+    return predicate();
+}
+}
+
+int main()
+{
+    using namespace askp::live;
+    CallbackDeadlineProfile profile;
+    for (int i = 1; i <= 100; ++i) profile.record (static_cast<float> (i));
+    auto s = profile.snapshot();
+    if (s.count != 100 || s.p95 != 96 || s.p99 != 100 || s.maximum != 100) return 1;
+    profile.record (275.0f);
+    s = profile.snapshot();
+    if (s.maximum != 275 || s.count != 101) return 2;
+    profile.reset();
+    if (profile.snapshot().count != 0) return 3;
+
+    ProgrammeTelemetryTransport transport;
+    std::atomic<bool> hold { false }, entered { false }, error { false };
+    std::atomic<int> processed { 0 }, resets { 0 };
+    std::array<float, 256> left {}, right {};
+    for (int i = 0; i < 256; ++i)
+    {
+        left[static_cast<std::size_t> (i)] = static_cast<float> (i);
+        right[static_cast<std::size_t> (i)] = -left[static_cast<std::size_t> (i)];
+    }
+    for (double rate : { 44100.0, 48000.0, 96000.0 })
+    {
+        processed.store (0); resets.store (0); entered.store (false); hold.store (false);
+        if (! transport.start (rate, 256, [&] (float* l, float* r, int n, bool reset) noexcept {
+            entered.store (true);
+            while (hold.load()) std::this_thread::sleep_for (1ms);
+            for (int i = 0; i < n; ++i)
+                if (l[i] != static_cast<float> (i) || r[i] != -l[i]) error.store (true);
+            if (reset) ++resets;
+            ++processed;
+        })) return 4;
+        if (! transport.push (left.data(), right.data(), 64, false)
+            || ! waitFor ([&] { return transport.valid(); }) || resets.load() != 1) return 5;
+        for (int i = 0; i < 600; ++i)
+        {
+            const int n = i % 3 == 0 ? 64 : i % 3 == 1 ? 128 : 256;
+            const int before = processed.load();
+            if (! transport.push (left.data(), right.data(), n, false)
+                || ! waitFor ([&] { return processed.load() > before; })) return 6;
+        }
+        // Block the consumer deliberately: overflow must return immediately,
+        // invalidate history, then recover only from the new epoch.
+        hold.store (true); entered.store (false);
+        if (! transport.push (left.data(), right.data(), 256, false)
+            || ! waitFor ([&] { return entered.load(); }))
+        { hold.store (false); return 7; }
+        for (int i = 0; i < 300; ++i)
+            transport.push (left.data(), right.data(), 256, false);
+        const bool overflow = transport.droppedBlocks() > 0 && ! transport.valid();
+        hold.store (false);
+        if (! overflow) return 8;
+        // A reset packet after the backlog drains becomes the sole new epoch.
+        if (! waitFor ([&] {
+                return transport.push (left.data(), right.data(), 127, true);
+            }) || ! waitFor ([&] { return transport.valid(); })
+            || resets.load() < 2 || error.load()) return 9;
+        transport.stop();
+        if (transport.available() || transport.valid()
+            || transport.push (left.data(), right.data(), 64, false)) return 10;
+    }
+    std::cout << "PASS: P22 callback histogram + stereo SPSC variable blocks, overflow, reset, restart\n";
+    return 0;
+}

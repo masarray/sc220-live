@@ -8,6 +8,8 @@
 #include "MonitorOutputClient.h"
 #include "PcAudioLoopbackCapture.h"
 #include "ProgrammeLoudnessIntegrator.h"
+#include "ProgrammeTelemetryTransport.h"
+#include "CallbackDeadlineProfile.h"
 #include "AsioRecoveryPolicy.h"
 #include <juce_events/juce_events.h>
 
@@ -43,7 +45,10 @@ public:
         int bufferSize = 0;
         float cpuPercent = 0.0f;
         float callbackPeakPercent = 0.0f;
-        int callbackDeadlineMisses = 0; // Observed callback duration > buffer time.
+        int callbackDeadlineMisses = 0; // Observed callback duration >= buffer time.
+        float callbackP95Percent = 0.0f, callbackP99Percent = 0.0f, callbackMaximumPercent = 0.0f;
+        std::uint64_t callbackProfileSamples = 0, telemetryDroppedBlocks = 0;
+        bool telemetryAvailable = false, telemetryValid = false;
         float inputPeakDbL = -120.0f;
         float inputPeakDbR = -120.0f;
         float pcPeakDbL = -120.0f;
@@ -375,6 +380,10 @@ private:
     std::atomic<float> loudnessElapsedSeconds { 0.0f };
     std::atomic<bool> loudnessReady { false };
     std::atomic<bool> loudnessResetRequested { false };
+    void processProgrammeTelemetry (float* left, float* right, int numSamples, bool reset) noexcept;
+    // Declared after its DSP state: transport joins before that state is destroyed.
+    ProgrammeTelemetryTransport programmeTelemetry;
+    CallbackDeadlineProfile callbackProfile;
 
     // ASIO watchdog observes callback lifetime; individual slots own their
     // publication and retirement. There is no mixer-wide plugin swap mute.

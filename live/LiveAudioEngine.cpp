@@ -593,6 +593,9 @@ LiveAudioEngine::Status LiveAudioEngine::getStatus() const
     status.loudnessElapsedSeconds = loudnessElapsedSeconds.load();
     status.loudnessReady = loudnessReady.load();
     status.pcLoopbackRunning = pcLoopback.isRunning();
+    status.pcCapturePrimed = pcLoopback.isPrimed();
+    status.pcCaptureDriftPpm = pcLoopback.driftCorrectionPpm();
+    status.pcCaptureBufferedSamples = pcLoopback.bufferedSamples();
     status.pcUnderflows = pcLoopback.underflows();
     status.pcOverflows = pcLoopback.overflows();
     status.dropouts = dropoutCount.load();

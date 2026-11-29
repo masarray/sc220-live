@@ -64,6 +64,9 @@ public:
         bool loudnessReady = false;
         bool pcLoopbackRunning = false;
         bool pcAudioLoopBlocked = false;
+        bool pcCapturePrimed = false;
+        double pcCaptureDriftPpm = 0.0;
+        int pcCaptureBufferedSamples = 0;
         int pcUnderflows = 0;
         int pcOverflows = 0;
         bool broadcastRunning = false;

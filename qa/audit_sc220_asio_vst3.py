@@ -118,3 +118,9 @@ require("pcLoopback.prepare (sampleRate, 1200, primaryPlayback)" in source("cmak
 
 require("captureEnabled.exchange" in pc and "if (! captureEnabled.load" in pc,
         "OFF must park the worker without stopping the ASIO graph")
+
+# P21: correction lives in secondary workers; do not add conversion to ASIO.
+require("AdaptiveClockController driftController" in pc and "baseRatio * (1.0 + correction * 1.0e-6)" in pc and "capturePrimed" in pc,
+        "P21 capture must correct independent clocks even at equal nominal rate")
+require("AdaptiveClockController driftController" in monitor and "framesToWrite, staged, 0" in monitor,
+        "P21 render must use bounded adaptive interpolation")

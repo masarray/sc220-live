@@ -1,4 +1,5 @@
 #include "MonitorOutputClient.h"
+#include "AdaptiveClockController.h"
 
 #include <algorithm>
 #include <cmath>
@@ -352,6 +353,7 @@ struct MonitorOutputClient::Impl : public juce::Thread
         resampleOutput.clear();
         leftInterpolator.reset();
         rightInterpolator.reset();
+        driftController.reset();
         currentDriftCorrectionPpm.store (0.0, std::memory_order_relaxed);
         endpointPaddingFrames.store (0, std::memory_order_relaxed);
         primed.store (false, std::memory_order_release);
@@ -725,6 +727,7 @@ struct MonitorOutputClient::Impl : public juce::Thread
                 fifo.finishedRead (size1 + size2); // Consumer side only.
                 leftInterpolator.reset();
                 rightInterpolator.reset();
+                driftController.reset();
                 overflowCount.fetch_add (1, std::memory_order_relaxed);
                 ready = fifo.getNumReady();
             }
@@ -740,10 +743,8 @@ struct MonitorOutputClient::Impl : public juce::Thread
         const double sourceSampleRate = juce::jmax (1.0, sourceRate.load());
         const double monitorSampleRate = juce::jmax (1.0, outputRate.load());
         const double baseRatio = sourceSampleRate / monitorSampleRate;
-        const double fillError = static_cast<double> (ready - primeTarget)
-                               / static_cast<double> (primeTarget);
-        const double correctionPpm = juce::jlimit (-1200.0, 1200.0,
-                                                    fillError * 450.0);
+        const double correctionPpm = driftController.update (
+            juce::Time::getMillisecondCounterHiRes(), ready, primeTarget, endpointStarted);
         const double adaptiveRatio = baseRatio * (1.0 + correctionPpm * 1.0e-6);
         currentDriftCorrectionPpm.store (correctionPpm, std::memory_order_relaxed);
         rateConversionActive.store (
@@ -753,7 +754,8 @@ struct MonitorOutputClient::Impl : public juce::Thread
                 || outputEncoding != SampleEncoding::float32,
             std::memory_order_relaxed);
 
-        const int usableInput = juce::jmax (0, ready - interpolationGuardSamples);
+        const int usableInput = juce::jmax (0,
+            juce::jmin (ready, resampleScratchCapacity) - interpolationGuardSamples);
         const int outputFromInput = static_cast<int> (
             std::floor (static_cast<double> (usableInput) / adaptiveRatio));
         const int framesToWrite = juce::jmin (
@@ -762,7 +764,11 @@ struct MonitorOutputClient::Impl : public juce::Thread
         if (framesToWrite <= 0)
         {
             if (endpointStarted && padding == 0)
+            {
+                driftController.reset();
+                currentDriftCorrectionPpm.store (0.0, std::memory_order_relaxed);
                 underflowCount.fetch_add (1, std::memory_order_relaxed);
+            }
             return;
         }
 
@@ -797,14 +803,16 @@ struct MonitorOutputClient::Impl : public juce::Thread
 
         const int consumedLeft = leftInterpolator.process (
             adaptiveRatio, resampleInput.getReadPointer (0),
-            resampleOutput.getWritePointer (0), framesToWrite);
+            resampleOutput.getWritePointer (0), framesToWrite, staged, 0);
         const int consumedRight = rightInterpolator.process (
             adaptiveRatio, resampleInput.getReadPointer (1),
-            resampleOutput.getWritePointer (1), framesToWrite);
-        const int consumed = juce::jlimit (
-            0, staged, juce::jmin (consumedLeft, consumedRight));
-        if (consumed <= 0)
+            resampleOutput.getWritePointer (1), framesToWrite, staged, 0);
+        if (consumedLeft != consumedRight || consumedLeft < 0 || consumedLeft > staged)
+        {
+            markForReconnectLocked ("WASAPI SRC input accounting", E_FAIL);
             return;
+        }
+        const int consumed = consumedLeft;
 
         BYTE* endpointBuffer = nullptr;
         result = renderClient->GetBuffer (static_cast<UINT32> (framesToWrite),
@@ -881,6 +889,7 @@ struct MonitorOutputClient::Impl : public juce::Thread
     juce::AudioBuffer<float> resampleOutput;
     juce::LagrangeInterpolator leftInterpolator;
     juce::LagrangeInterpolator rightInterpolator;
+    AdaptiveClockController driftController;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gainLinear;
 
     std::atomic<double> sourceRate { 48000.0 };

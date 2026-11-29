@@ -1,4 +1,5 @@
 #include "PcAudioLoopbackCapture.h"
+#include "AdaptiveClockController.h"
 
 #include <algorithm>
 #include <cmath>
@@ -178,6 +179,9 @@ void PcAudioLoopbackCapture::prepare (double targetSampleRate, int fifoDurationM
     underflowCount.store (0);
     overflowCount.store (0);
     discardRequested.store (false, std::memory_order_release);
+    capturePrimed.store (false, std::memory_order_release);
+    driftResetRequested.store (false, std::memory_order_release);
+    currentDriftPpm.store (0.0, std::memory_order_relaxed);
     preparedForCapture = true;
 }
 
@@ -420,7 +424,11 @@ int PcAudioLoopbackCapture::read (juce::AudioBuffer<float>& destination,
     // A published epoch is released only after the worker requests a FIFO
     // discard; the ASIO consumer alone advances the read position.
     if (discardRequested.exchange (false, std::memory_order_acq_rel))
+    {
         discard (fifo.getNumReady());
+        capturePrimed.store (false, std::memory_order_release);
+        driftResetRequested.store (true, std::memory_order_release);
+    }
     const double rate = targetRate.load (std::memory_order_relaxed);
     const int highWater = juce::jmax (numSamples * 3, juce::roundToInt (rate * 0.120));
     const int target = juce::jmax (numSamples, juce::roundToInt (rate * 0.050));
@@ -429,14 +437,27 @@ int PcAudioLoopbackCapture::read (juce::AudioBuffer<float>& destination,
     {
         discard (ready - target);
         overflowCount.fetch_add (1, std::memory_order_relaxed);
+        driftResetRequested.store (true, std::memory_order_release);
     }
 
-    const int available = juce::jmin (numSamples, fifo.getNumReady());
-    if (available <= 0)
+    const int queued = fifo.getNumReady();
+    // Prime only the secondary music queue. ASIO voice and other lanes are
+    // unaffected. On starvation, discard the short stale tail and re-prime
+    // rather than alternate tiny partial blocks and silence.
+    if (! capturePrimed.load (std::memory_order_acquire))
     {
-        ++underflowCount;
+        if (queued < target) return 0;
+        capturePrimed.store (true, std::memory_order_release);
+    }
+    if (queued < numSamples)
+    {
+        discard (queued);
+        capturePrimed.store (false, std::memory_order_release);
+        driftResetRequested.store (true, std::memory_order_release);
+        ++underflowCount; // One starvation event, not one count per silent callback.
         return 0;
     }
+    const int available = numSamples;
 
     int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
     fifo.prepareToRead (available, start1, size1, start2, size2);
@@ -460,8 +481,6 @@ int PcAudioLoopbackCapture::read (juce::AudioBuffer<float>& destination,
         destination.clear (1, 0, numSamples);
         return 0;
     }
-    if (available < numSamples)
-        ++underflowCount;
     return available;
 }
 
@@ -529,6 +548,8 @@ void PcAudioLoopbackCapture::run()
         const auto generation = endpointGeneration.request();
         captureOnce();
         running.store (false, std::memory_order_release);
+        capturePrimed.store (false, std::memory_order_release);
+        currentDriftPpm.store (0.0, std::memory_order_relaxed);
         captureSampleRate.store (0.0, std::memory_order_release);
         peakL.store (-120.0f, std::memory_order_relaxed);
         peakR.store (-120.0f, std::memory_order_relaxed);
@@ -691,8 +712,10 @@ void PcAudioLoopbackCapture::captureOnce()
     std::vector<float> outputLeft;
     std::vector<float> outputRight;
     int pending = 0;
-    const double speedRatio = sourceRate / destinationRate;
-    const bool conversion = std::abs (sourceRate - destinationRate) >= 0.5;
+    const double baseRatio = sourceRate / destinationRate;
+    AdaptiveClockController driftController;
+    // Equal nominal sample rates still require asynchronous conversion.
+    const int driftTarget = juce::jmax (1, juce::roundToInt (destinationRate * 0.050));
 
     // Follow the default console endpoint even if the previous endpoint
     // continues to be valid. Use the existing worker and enumerator, once
@@ -741,6 +764,8 @@ void PcAudioLoopbackCapture::captureOnce()
                 leftResampler.reset();
                 rightResampler.reset();
                 pending = 0;
+                driftController.reset();
+                currentDriftPpm.store (0.0, std::memory_order_relaxed);
                 discardRequested.store (true, std::memory_order_release);
             }
             const int offset = pending;
@@ -769,12 +794,14 @@ void PcAudioLoopbackCapture::captureOnce()
             if (superseded())
                 break; // Drop obsolete packet, never publish it after a switch.
             pending = offset + static_cast<int> (frames);
-            if (! conversion)
-            {
-                push (inputLeft.data(), inputRight.data(), pending);
-                pending = 0;
-            }
-            else
+            if (driftResetRequested.exchange (false, std::memory_order_acq_rel))
+                driftController.reset();
+            const auto correction = driftController.update (
+                juce::Time::getMillisecondCounterHiRes(), fifo.getNumReady(), driftTarget,
+                capturePrimed.load (std::memory_order_acquire)
+                    && ! discardRequested.load (std::memory_order_acquire));
+            currentDriftPpm.store (correction, std::memory_order_relaxed);
+            const double speedRatio = baseRatio * (1.0 + correction * 1.0e-6);
             {
                 // Preserve input not consumed by the stateful interpolator.
                 // The conservative guard plus the bounded JUCE overload avoid
@@ -795,6 +822,8 @@ void PcAudioLoopbackCapture::captureOnce()
                         leftResampler.reset();
                         rightResampler.reset();
                         pending = 0;
+                        driftController.reset();
+                        currentDriftPpm.store (0.0, std::memory_order_relaxed);
                         discardRequested.store (true, std::memory_order_release);
                     }
                     else

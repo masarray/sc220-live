@@ -57,6 +57,8 @@ public:
     double sourceSampleRate() const noexcept { return captureSampleRate.load(); }
     float peakDbL() const noexcept { return peakL.load(); }
     float peakDbR() const noexcept { return peakR.load(); }
+    bool isPrimed() const noexcept { return capturePrimed.load (std::memory_order_acquire); }
+    double driftCorrectionPpm() const noexcept { return currentDriftPpm.load (std::memory_order_relaxed); }
     int underflows() const noexcept { return underflowCount.load(); }
     int overflows() const noexcept { return overflowCount.load(); }
     int bufferedSamples() const noexcept
@@ -75,6 +77,9 @@ private:
     mutable RealtimeReadGate readGate;
     bool preparedForCapture = false; // Serialized control/lifecycle owner.
     std::atomic<bool> discardRequested { false };
+    std::atomic<bool> capturePrimed { false };
+    std::atomic<bool> driftResetRequested { false };
+    std::atomic<double> currentDriftPpm { 0.0 };
     // Selection is a control-to-worker mailbox. The generation makes an
     // obsolete COM session retire itself without stopping the ASIO graph.
     CaptureSessionEpoch endpointGeneration;

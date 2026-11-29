@@ -3,6 +3,7 @@
 #include "CaptureSessionEpoch.h"
 #include "AsioRecoveryPolicy.h"
 #include "RealtimeSlotPublication.h"
+#include "AdaptiveClockController.h"
 #include <atomic>
 #include <thread>
 #include <juce_core/juce_core.h>
@@ -19,6 +20,33 @@ int main()
         return true;
     };
     bool ok = true;
+    // One hour virtual time at each clock offset. Model occupancy with
+    // fractional frames and bounded observation jitter, no hardware claims.
+    for (double drift : { -1000.0, -500.0, -100.0, 0.0, 100.0, 500.0, 1000.0 })
+    {
+        askp::live::AdaptiveClockController servo;
+        double fill = 2400.0, correction = 0.0;
+        bool bounded = true;
+        for (int n = 0; n < 360000; ++n)
+        {
+            correction = servo.update (n * 10.0,
+                static_cast<int> (fill + std::sin (n * 0.17) * 96.0), 2400, true);
+            fill += 480.0 * ((1.0 + drift * 1.0e-6)
+                             / (1.0 + correction * 1.0e-6) - 1.0);
+            bounded = bounded && std::abs (correction) <= 1500.000001
+                      && fill > 480.0 && fill < 5760.0;
+            if (n >= 330000) bounded = bounded && fill > 2100.0 && fill < 2700.0;
+        }
+        ok &= check (bounded && std::abs (correction - drift) < 120.0,
+                     "P21 adaptive queue bounded and converged at simulated drift");
+        ok &= check (servo.update (3600000.0, 2400, 2400, false) == 0.0,
+                     "P21 inactive capture resets servo");
+    }
+    askp::live::AdaptiveClockController slew;
+    ok &= check (slew.update (0, 5000, 2400, true) == 0.0
+                 && slew.update (100, 5000, 2400, true) <= 20.00001
+                 && slew.update (1000, 5000, 2400, true) == 0.0,
+                 "P21 bounded slew and long gap reset");
     // Exact publication primitive, with forced old-reader overlap.
     askp::live::RealtimeSlotPublication<int> published;
     int oldValue = 11, newValue = 22;

@@ -5,6 +5,7 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -71,6 +72,9 @@ private:
     mutable RealtimeReadGate readGate;
     bool preparedForCapture = false; // Serialized control/lifecycle owner.
     std::atomic<bool> discardRequested { false };
+    // Selection is a control-to-worker mailbox. The generation makes an
+    // obsolete COM session retire itself without stopping the ASIO graph.
+    std::atomic<std::uint64_t> endpointGeneration { 0 };
     juce::AudioBuffer<float> ringBuffer;
     juce::AbstractFifo fifo { 1 };
     std::atomic<double> targetRate { 48000.0 };

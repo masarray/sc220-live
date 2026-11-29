@@ -85,3 +85,15 @@ require("outputFrames, pending, 0" in pc and "pending -= usedL" in pc,
         "PC packet SRC must use bounded input and carry unconsumed samples")
 require("Thread::Priority::highest" not in pc,
         "Secondary PC loopback must not use highest thread priority")
+
+# P18 hardening: active endpoint changes must not stop the capture thread or
+# resize the FIFO from a GUI routing operation.
+selector = source("cmake/FinalizeSC220NaturalLivePath.cmake").split("set(_pc_select_replacement", 1)[1].split("sc220_natural_replace_range", 1)[0]
+require("pcLoopback.selectEndpoint (requested)" in selector
+        and "pcLoopback.stop()" not in selector
+        and "pcLoopback.prepare (" not in selector
+        and "pcLoopback.start()" not in selector,
+        "PC endpoint selection must be worker-owned and preserve FIFO/ASIO lifetime")
+require("endpointGeneration.fetch_add" in pc and "while (! superseded())" in pc
+        and "if (superseded())" in pc,
+        "PC capture worker must retire superseded sessions and packets")

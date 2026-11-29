@@ -202,6 +202,7 @@ void PcAudioLoopbackCapture::stop()
 {
     readGate.close();
     signalThreadShouldExit();
+    notify(); // Wake a worker in reconnect backoff.
     stopThread (2500);
     running.store (false);
     captureSampleRate.store (0.0);
@@ -310,11 +311,17 @@ juce::String PcAudioLoopbackCapture::selectEndpoint (const juce::String& name)
     const auto requested = name.trim();
     if (requested.isEmpty() || requested.equalsIgnoreCase (systemDefaultLabel))
     {
-        const juce::ScopedLock lock (endpointLock);
-        requestedEndpointId.clear();
-        requestedEndpointFriendlyName.clear();
-        activeEndpointId.clear();
-        activeEndpointFriendlyName.clear();
+        {
+            const juce::ScopedLock lock (endpointLock);
+            if (requestedEndpointId.isEmpty())
+                return {}; // Already following SYSTEM DEFAULT.
+            requestedEndpointId.clear();
+            requestedEndpointFriendlyName.clear();
+            activeEndpointId.clear();
+            activeEndpointFriendlyName.clear();
+            endpointGeneration.fetch_add (1, std::memory_order_release);
+        }
+        notify();
         return {};
     }
 
@@ -324,11 +331,19 @@ juce::String PcAudioLoopbackCapture::selectEndpoint (const juce::String& name)
         if (! endpoint.name.equalsIgnoreCase (requested))
             continue;
 
-        const juce::ScopedLock lock (endpointLock);
-        requestedEndpointId = endpoint.id;
-        requestedEndpointFriendlyName = endpoint.name;
-        activeEndpointId.clear();
-        activeEndpointFriendlyName.clear();
+        if (isUnsafeVirtualEndpoint (endpoint.name))
+            return "PC Audio cannot capture a virtual cable.";
+        {
+            const juce::ScopedLock lock (endpointLock);
+            if (requestedEndpointId == endpoint.id)
+                return {};
+            requestedEndpointId = endpoint.id;
+            requestedEndpointFriendlyName = endpoint.name;
+            activeEndpointId.clear();
+            activeEndpointFriendlyName.clear();
+            endpointGeneration.fetch_add (1, std::memory_order_release);
+        }
+        notify();
         return {};
     }
 
@@ -479,11 +494,16 @@ void PcAudioLoopbackCapture::run()
     // All open/close/retry operations remain on this secondary thread.
     while (! threadShouldExit())
     {
+        const auto generation = endpointGeneration.load (std::memory_order_acquire);
         captureOnce();
         running.store (false, std::memory_order_release);
         captureSampleRate.store (0.0, std::memory_order_release);
+        peakL.store (-120.0f, std::memory_order_relaxed);
+        peakR.store (-120.0f, std::memory_order_relaxed);
         discardRequested.store (true, std::memory_order_release);
-        if (! threadShouldExit())
+        // Selection supersedes retry delay; a failed unchanged endpoint backs off.
+        if (! threadShouldExit()
+            && endpointGeneration.load (std::memory_order_acquire) == generation)
             wait (1000); // bounded retry cadence, never in the ASIO callback
     }
 #endif
@@ -515,10 +535,17 @@ void PcAudioLoopbackCapture::captureOnce()
                                    IID_PPV_ARGS (enumerator.GetAddressOf()));
 
     juce::String requestedId;
+    std::uint64_t generation = 0;
     {
         const juce::ScopedLock lock (endpointLock);
         requestedId = requestedEndpointId;
+        generation = endpointGeneration.load (std::memory_order_acquire);
     }
+    const auto superseded = [this, generation] () noexcept
+    {
+        return threadShouldExit()
+            || endpointGeneration.load (std::memory_order_acquire) != generation;
+    };
 
     if (SUCCEEDED (hr))
     {
@@ -545,6 +572,8 @@ void PcAudioLoopbackCapture::captureOnce()
             return;
         }
         const juce::ScopedLock lock (endpointLock);
+        if (superseded())
+            return; // Do not publish stale selection identity.
         activeEndpointId = endpointId;
         activeEndpointFriendlyName = endpointName;
     }
@@ -578,6 +607,12 @@ void PcAudioLoopbackCapture::captureOnce()
         hr = client->SetEventHandle (eventHandle);
     if (SUCCEEDED (hr))
         hr = client->GetService (IID_PPV_ARGS (capture.GetAddressOf()));
+    if (SUCCEEDED (hr) && superseded())
+    {
+        if (eventHandle != nullptr) CloseHandle (eventHandle);
+        CoTaskMemFree (format);
+        return;
+    }
     if (SUCCEEDED (hr))
         hr = client->Start();
 
@@ -608,7 +643,7 @@ void PcAudioLoopbackCapture::captureOnce()
     const double speedRatio = sourceRate / destinationRate;
     const bool conversion = std::abs (sourceRate - destinationRate) >= 0.5;
 
-    while (! threadShouldExit())
+    while (! superseded())
     {
         const DWORD waitResult = WaitForSingleObject (eventHandle, 100);
         if (waitResult != WAIT_OBJECT_0 && waitResult != WAIT_TIMEOUT)
@@ -618,7 +653,7 @@ void PcAudioLoopbackCapture::captureOnce()
         }
 
         UINT32 packetFrames = 0;
-        while (! threadShouldExit())
+        while (! superseded())
         {
             hr = capture->GetNextPacketSize (&packetFrames);
             if (FAILED (hr) || packetFrames == 0)
@@ -660,6 +695,8 @@ void PcAudioLoopbackCapture::captureOnce()
             if (FAILED (hr))
                 break;
 
+            if (superseded())
+                break; // Drop obsolete packet, never publish it after a switch.
             pending = offset + static_cast<int> (frames);
             if (! conversion)
             {

@@ -264,39 +264,22 @@ juce::String LiveAudioEngine::selectPcAudioEndpoint (const juce::String& name)
         return message;
     }
 
-    const auto previous = pcLoopback.requestedEndpointName();
-    const double rate = currentSampleRate.load();
-    pcLoopback.stop();
-    monitorOutput.flush();
-    auto error = pcLoopback.selectEndpoint (requested);
+    // Publish a selection request, not a synchronous stop/prepare/restart.
+    // Capture owns the COM session and observes the request generation.
+    // Existing FIFO allocation and ASIO sample rate remain untouched.
+    const auto error = pcLoopback.selectEndpoint (requested);
     if (error.isNotEmpty())
     {
-        pcLoopback.selectEndpoint (previous);
-        if (rate > 0.0)
-        {
-            pcLoopback.prepare (rate);
-            pcLoopback.start();
-        }
         const juce::ScopedLock lock (statusLock);
         pcAudioRoutingError = error;
         return error;
     }
 
+    monitorOutput.flush();
     pcAudioLoopBlocked.store (false);
     {
         const juce::ScopedLock lock (statusLock);
         pcAudioRoutingError.clear();
-    }
-
-    if (rate > 0.0)
-    {
-        pcLoopback.prepare (rate);
-        if (! pcLoopback.start())
-        {
-            error = pcLoopback.lastError();
-            const juce::ScopedLock lock (statusLock);
-            pcAudioRoutingError = error;
-        }
     }
     return error;
 }

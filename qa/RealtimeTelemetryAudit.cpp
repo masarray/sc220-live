@@ -11,9 +11,12 @@ using namespace std::chrono_literals;
 template<typename Predicate> bool waitFor (Predicate predicate)
 {
     const auto end = std::chrono::steady_clock::now() + 5s;
-    while (! predicate() && std::chrono::steady_clock::now() < end)
+    do
+    {
+        if (predicate()) return true;
         std::this_thread::sleep_for (1ms);
-    return predicate();
+    } while (std::chrono::steady_clock::now() < end);
+    return false;
 }
 }
 

@@ -63,3 +63,14 @@ for f in list((root/".github/workflows").glob("*.yml")):
     require(not re.search("self-hosted",source(str(f.relative_to(root))),re.I),
             "Public CI must not use local runner")
 print("PASS: PUBLIC SC220 VST3 host, source independence, ASIO, SPSC realtime policies")
+
+# P17: control mailbox and the two-atomic quiescence handshake.
+monitor = source("live/MonitorOutputClient.cpp")
+selection = monitor.split("MonitorOutputClient::selectOutputDevice (", 1)[1].split("MonitorOutputClient::push (", 1)[0]
+require("playbackLock" not in selection and "selectionLock" in selection,
+        "UI endpoint selection must not wait for WASAPI driver/render lock")
+require("vstSwapSuspended.store (true, std::memory_order_seq_cst)" in engine
+        and "vstSwapSuspended.load (std::memory_order_seq_cst)" in engine
+        and "audioCallbacksInFlight.load (std::memory_order_seq_cst)" in engine
+        and "inFlight.fetch_add (1, std::memory_order_seq_cst)" in engine,
+        "VST3 swap gate and callback admission require a single total order")

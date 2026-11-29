@@ -170,14 +170,17 @@ bool LiveAudioEngine::quiesceForPluginSwap() noexcept
 {
     // This gate is checked before any mutable plugin or DSP member is touched.
     // Unlike removeAudioCallback(), it does NOT release/prepare the entire graph.
-    vstSwapSuspended.store (true, std::memory_order_release);
+    // Both atomic variables participate in one sequentially consistent order:
+    // either the callback observes suspension or this thread observes its entry.
+    // Acquire/release on two distinct atomics alone permits store-buffering.
+    vstSwapSuspended.store (true, std::memory_order_seq_cst);
     for (int attempt = 0; attempt < 500; ++attempt)
     {
-        if (audioCallbacksInFlight.load (std::memory_order_acquire) == 0)
+        if (audioCallbacksInFlight.load (std::memory_order_seq_cst) == 0)
             return true;
         juce::Thread::sleep (1); // Message thread only, never the audio callback.
     }
-    vstSwapSuspended.store (false, std::memory_order_release);
+    vstSwapSuspended.store (false, std::memory_order_seq_cst);
     return false; // Refuse to destroy a processor while its callback may be stuck.
 }
 
@@ -270,7 +273,7 @@ juce::String LiveAudioEngine::loadChannelFx (int channel, int slot, const juce::
     }
     rackAt (channel, slot).install (std::move (candidate), rate, block);
     publishLatencyEstimate();
-    vstSwapSuspended.store (false, std::memory_order_release);
+    vstSwapSuspended.store (false, std::memory_order_seq_cst);
     return {};
 }
 void LiveAudioEngine::removeChannelFx (int channel, int slot)
@@ -280,7 +283,7 @@ void LiveAudioEngine::removeChannelFx (int channel, int slot)
     if (! quiesceForPluginSwap()) return;
     rackAt (channel, slot).clear();
     publishLatencyEstimate();
-    vstSwapSuspended.store (false, std::memory_order_release);
+    vstSwapSuspended.store (false, std::memory_order_seq_cst);
 }
 juce::String LiveAudioEngine::loadVoiceVst3 (const juce::File& file)
 {
@@ -634,14 +637,14 @@ void LiveAudioEngine::audioDeviceIOCallbackWithContext (
     struct CallbackLifetime final
     {
         explicit CallbackLifetime (std::atomic<int>& count) noexcept : inFlight (count)
-        { inFlight.fetch_add (1, std::memory_order_acq_rel); }
-        ~CallbackLifetime() { inFlight.fetch_sub (1, std::memory_order_release); }
+        { inFlight.fetch_add (1, std::memory_order_seq_cst); }
+        ~CallbackLifetime() { inFlight.fetch_sub (1, std::memory_order_seq_cst); }
         std::atomic<int>& inFlight;
     } guard (audioCallbacksInFlight);
 
     const auto start = std::chrono::high_resolution_clock::now();
     clearOutputs (outputChannelData, numOutputChannels, numSamples);
-    if (vstSwapSuspended.load (std::memory_order_acquire))
+    if (vstSwapSuspended.load (std::memory_order_seq_cst))
         return;
 
     if (! running.load() || ! engineEnabled.load() || numOutputChannels <= 0)

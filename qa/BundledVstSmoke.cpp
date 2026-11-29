@@ -21,21 +21,49 @@ int main (int argc, char** argv)
         rack.install (std::move (effect), 48000.0, 256);
         if (rack.getLatencySamples() > 8192)
             return 4;
-        juce::AudioBuffer<float> block (2, 256);
         juce::MidiBuffer midi;
-        for (int i = 0; i < 64; ++i)
+        const int latency = rack.getLatencySamples();
+        const auto inputAt = [] (int channel, int frame)
         {
-            block.clear();
-            if (i % 8 == 0)
-                block.setSample (0, 0, 0.1f);
-            rack.setBypassed (i >= 32);
+            if (frame < 0) return 0.0f;
+            return static_cast<float> ((frame * (channel == 0 ? 17 : 29) + channel * 13) % 101 - 50) * 0.001f;
+        };
+        int frame = 0;
+        int checked = 0;
+        for (int i = 0; i < 160; ++i)
+        {
+            const int size = i % 3 == 0 ? 64 : (i % 3 == 1 ? 128 : 256);
+            juce::AudioBuffer<float> block (2, size);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int s = 0; s < size; ++s)
+                    block.setSample (ch, s, inputAt (ch, frame + s));
+            const bool bypass = frame >= 4096;
+            rack.setBypassed (bypass);
             rack.process (block, midi);
             for (int ch = 0; ch < 2; ++ch)
-                for (int s = 0; s < 256; ++s)
-                    if (! std::isfinite (block.getSample (ch, s)))
+                for (int s = 0; s < size; ++s)
+                {
+                    const float actual = block.getSample (ch, s);
+                    if (! std::isfinite (actual))
                         return 5;
+                    // 12 ms bypass ramp at 48 kHz, plus a conservative block.
+                    // Test the entire aligned dry stream, not just finiteness.
+                    if (frame + s >= 5500)
+                    {
+                        const float expected = inputAt (ch, frame + s - latency);
+                        if (std::abs (actual - expected) > 1.0e-6f)
+                        {
+                            std::cerr << "Latency-aligned bypass mismatch at " << frame + s << "\n";
+                            return 6;
+                        }
+                        ++checked;
+                    }
+                }
+            frame += size;
         }
-        std::cout << "PASS: independently compiled stereo VST3 host/bypass sanity\n";
+        if (checked == 0) return 7;
+        std::cout << "PASS: variable-block stereo host, latency-aligned bypass (" << checked
+                  << " samples), latency=" << latency << "\n";
         return 0;
     }
     if (argc != 2) { std::cerr << "Usage: smoke [--generic] <bundled .vst3 path>\n"; return 2; }

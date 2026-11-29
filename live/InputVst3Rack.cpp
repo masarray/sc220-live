@@ -137,24 +137,47 @@ void InputVst3Rack::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     instance->processBlock (buffer, midi);
     bypassMix.setTargetValue (isBypassed() ? 1.0f : 0.0f);
 
-    // The VST3 remains warm through bypass, so its reverb tail/state survives.
-    // Dry samples are delayed by the plugin-reported latency for aligned A/B.
+    // Warm bypass preserves the plugin's state and tail. Keep the dry delay
+    // continuously populated for latency-aligned transitions. Zero-latency
+    // inserts need no ring accesses at all; no modulo in the sample loop.
     const int ringSize = delayAlignedDry.getNumSamples();
+    const auto* dryL = originalDry.getReadPointer (0);
+    const auto* dryR = originalDry.getReadPointer (1);
+    auto* wetL = buffer.getWritePointer (0);
+    auto* wetR = buffer.getWritePointer (1);
+    auto* ringL = delayAlignedDry.getWritePointer (0);
+    auto* ringR = delayAlignedDry.getWritePointer (1);
+    const auto finiteDry = [] (float value) noexcept
+    {
+        return std::isfinite (value) ? value : 0.0f;
+    };
+    const auto blend = [] (float wet, float dry, float weight) noexcept
+    {
+        if (! std::isfinite (wet) || weight >= 1.0f)
+            return dry;
+        if (weight <= 0.0f)
+            return wet;
+        return wet * (1.0f - weight) + dry * weight;
+    };
     for (int i = 0; i < samples; ++i)
     {
-        const float dryWeight = bypassMix.getNextValue();
-        const int readPosition = (dryDelayPosition + ringSize - dryDelaySamples) % ringSize;
-        for (int channel = 0; channel < 2; ++channel)
+        const float weight = bypassMix.getNextValue();
+        float left = finiteDry (dryL[i]);
+        float right = finiteDry (dryR[i]);
+        if (dryDelaySamples != 0)
         {
-            const float input = originalDry.getSample (channel, i);
-            delayAlignedDry.setSample (channel, dryDelayPosition, input);
-            const float alignedDry = delayAlignedDry.getSample (channel, readPosition);
-            const float wet = buffer.getSample (channel, i);
-            const float safeWet = std::isfinite (wet) ? wet : 0.0f;
-            buffer.setSample (channel, i, safeWet * (1.0f - dryWeight) + alignedDry * dryWeight);
+            int readPosition = dryDelayPosition - dryDelaySamples;
+            if (readPosition < 0)
+                readPosition += ringSize;
+            ringL[dryDelayPosition] = left;
+            ringR[dryDelayPosition] = right;
+            left = ringL[readPosition];
+            right = ringR[readPosition];
+            if (++dryDelayPosition == ringSize)
+                dryDelayPosition = 0;
         }
-        if (++dryDelayPosition == ringSize)
-            dryDelayPosition = 0;
+        wetL[i] = blend (wetL[i], left, weight);
+        wetR[i] = blend (wetR[i], right, weight);
     }
 }
 } // namespace askp::live

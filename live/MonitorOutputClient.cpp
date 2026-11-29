@@ -272,16 +272,37 @@ struct MonitorOutputClient::Impl : public juce::Thread
         while (! threadShouldExit())
         {
             AcquireSRWLockExclusive (&playbackLock);
-            const bool selectionChanged = selectionPending.exchange (false, std::memory_order_acq_rel);
+            bool selectionChanged = false;
+            {
+                // Only copy/move the latest selection here. No driver calls,
+                // waits or FIFO resets may run under the control mailbox lock.
+                const juce::ScopedLock requestLock (selectionLock);
+                selectionChanged = selectionPending.exchange (false, std::memory_order_acq_rel);
+                if (selectionChanged)
+                {
+                    selectedDeviceId = std::move (requestedDeviceId);
+                    selectedDisplayName = std::move (requestedDisplayName);
+                    selectedDefault = requestedDefault;
+                }
+            }
             const bool flush = flushPending.exchange (false, std::memory_order_acq_rel);
             if (selectionChanged || flush)
             {
                 pausePublishing();
                 if (selectionChanged)
                 {
-                    closeEndpointLocked (false);
+                    // Explicit disable clears old device/error status; a new
+                    // selection gets one immediate attempt, then normal retry.
+                    closeEndpointLocked (selectedDisplayName.isEmpty());
                     if (selectedDisplayName.isNotEmpty())
+                    {
+                        {
+                            const juce::ScopedLock lock (statusLock);
+                            currentDeviceName = selectedDisplayName;
+                        }
+                        lastReconnectAttemptMs = juce::Time::getMillisecondCounterHiRes();
                         openSelectedEndpointLocked (owner.getGainDb(), false);
+                    }
                 }
                 else
                 {
@@ -834,6 +855,12 @@ struct MonitorOutputClient::Impl : public juce::Thread
     SRWLOCK playbackLock = SRWLOCK_INIT;
     ComPtr<IAudioClient> audioClient;
     ComPtr<IAudioRenderClient> renderClient;
+    // The UI publishes requests to this mailbox; the worker owns active
+    // endpoint state below. Never acquire playbackLock on the selection path.
+    juce::CriticalSection selectionLock;
+    std::wstring requestedDeviceId;
+    juce::String requestedDisplayName;
+    bool requestedDefault = false;
     std::wstring selectedDeviceId;
     juce::String selectedDisplayName;
     bool selectedDefault = false;
@@ -914,6 +941,14 @@ void MonitorOutputClient::shutdown()
     impl->pausePublishing();
     impl->closeEndpointLocked (true);
     ReleaseSRWLockExclusive (&impl->playbackLock);
+    {
+        const juce::ScopedLock requestLock (impl->selectionLock);
+        impl->requestedDeviceId.clear();
+        impl->requestedDisplayName.clear();
+        impl->requestedDefault = false;
+        impl->selectionPending.store (false, std::memory_order_release);
+        impl->selectedOutputEnabled.store (false, std::memory_order_release);
+    }
 #else
     impl->resetTransportLocked();
 #endif
@@ -976,12 +1011,12 @@ juce::String MonitorOutputClient::selectOutputDevice (const juce::String& name,
 
     if (requested.isEmpty())
     {
-        AcquireSRWLockExclusive (&impl->playbackLock);
-        impl->selectedDisplayName.clear();
-        impl->selectedDeviceId.clear();
+        const juce::ScopedLock requestLock (impl->selectionLock);
+        impl->requestedDisplayName.clear();
+        impl->requestedDeviceId.clear();
+        impl->requestedDefault = false;
         impl->selectedOutputEnabled.store (false, std::memory_order_release);
         impl->selectionPending.store (true, std::memory_order_release);
-        ReleaseSRWLockExclusive (&impl->playbackLock);
         return {};
     }
 
@@ -1003,14 +1038,15 @@ juce::String MonitorOutputClient::selectOutputDevice (const juce::String& name,
         return error;
     }
 
-    AcquireSRWLockExclusive (&impl->playbackLock);
-    impl->selectedDefault = useDefault;
-    impl->selectedDeviceId = endpoint.id;
-    impl->selectedDisplayName = useDefault ? juce::String (systemDefaultMonitorName)
-                                           : endpoint.label;
-    impl->selectedOutputEnabled.store (true, std::memory_order_release);
-    impl->selectionPending.store (true, std::memory_order_release);
-    ReleaseSRWLockExclusive (&impl->playbackLock);
+    {
+        const juce::ScopedLock requestLock (impl->selectionLock);
+        impl->requestedDefault = useDefault;
+        impl->requestedDeviceId = endpoint.id;
+        impl->requestedDisplayName = useDefault ? juce::String (systemDefaultMonitorName)
+                                                : endpoint.label;
+        impl->selectedOutputEnabled.store (true, std::memory_order_release);
+        impl->selectionPending.store (true, std::memory_order_release);
+    }
     // COM activation and recovery belong to the worker, never to UI/audio callback.
     return {};
 #else

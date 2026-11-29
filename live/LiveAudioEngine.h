@@ -7,6 +7,8 @@
 #include "MonitorOutputClient.h"
 #include "PcAudioLoopbackCapture.h"
 #include "ProgrammeLoudnessIntegrator.h"
+#include "AsioRecoveryPolicy.h"
+#include <juce_events/juce_events.h>
 
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_dsp/juce_dsp.h>
@@ -18,7 +20,8 @@
 namespace askp::live {
 
 class LiveAudioEngine final : public juce::AudioIODeviceCallback,
-                              private juce::ChangeListener
+                              private juce::ChangeListener,
+                              private juce::Timer
 {
 public:
     enum class MonitorSource
@@ -31,6 +34,9 @@ public:
     {
         bool running = false;
         bool deviceOpen = false;
+        int asioRecoveryAttempts = 0;
+        bool asioRecoveryPending = false;
+        bool asioCallbackBusy = false;
         bool outputIsVirtualCable = false;
         double sampleRate = 0.0;
         int bufferSize = 0;
@@ -210,6 +216,8 @@ public:
     }
     bool isOutputMuted() const noexcept { return outputMuted.load(); }
     void restartAudio();
+    bool beginAsioSettings();
+    void endAsioSettings();
     void applyVstReferenceConditions() noexcept;
 
     // Voice Signature Engine (kept under the original API for UI compatibility).
@@ -268,6 +276,10 @@ public:
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void timerCallback() override;
+    void adoptAsioTarget();
+    void setAsioTarget (std::unique_ptr<juce::XmlElement> target);
+    bool isAsioTargetDevice (juce::AudioIODevice* device) const;
     void clearOutputs (float* const* outputChannelData, int channels, int samples) noexcept;
     void updateMeters (const juce::AudioBuffer<float>& finalOutput,
                        float preLimiterPeakDb) noexcept;
@@ -282,6 +294,15 @@ private:
     static float peakDb (const juce::AudioBuffer<float>& buffer) noexcept;
 
     juce::AudioDeviceManager deviceManager;
+    // Message-thread-owned recovery policy and desired route.
+    AsioRecoveryPolicy asioRecovery;
+    std::unique_ptr<juce::XmlElement> asioTarget;
+    bool asioSettingsOpen = false, asioRecoveryBusy = false;
+    std::atomic<std::uint32_t> completedAudioCallbacks { 0 };
+    std::atomic<int> asioRecoveryAttempts { 0 };
+    std::atomic<bool> asioRecoveryPending { false }, asioCallbackBusy { false };
+    std::atomic<bool> asioRouteAllowed { true };
+    juce::String expectedAsioDriver; // statusLock; not read in DSP.
     juce::AudioBuffer<float> processBuffer;   // Voice lane, then master mix bus.
     juce::AudioBuffer<float> detectorBuffer;  // Voice detector before fader.
     juce::AudioBuffer<float> pcAudioBuffer;   // Enhanced music, then program ducking.

@@ -1,6 +1,7 @@
 #include "MonitorOutputClient.h"
 #include "RealtimeReadGate.h"
 #include "CaptureSessionEpoch.h"
+#include "AsioRecoveryPolicy.h"
 #include <atomic>
 #include <thread>
 #include <juce_core/juce_core.h>
@@ -17,6 +18,24 @@ int main()
         return true;
     };
     bool ok = true;
+    using Recovery = askp::live::AsioRecoveryPolicy;
+    using Action = Recovery::Action;
+    Recovery recovery;
+    recovery.reset (0.0, 0);
+    ok &= check (recovery.tick (500, 1, true, false) == Action::none, "Healthy callback");
+    ok &= check (recovery.tick (3000, 2, true, false) == Action::none, "Slow timer, callback progressed");
+    ok &= check (recovery.tick (5500, 2, true, false) == Action::none, "Transient stall grace");
+    ok &= check (recovery.tick (6000, 2, true, true) == Action::callbackBusy, "Do not close hung callback");
+    ok &= check (recovery.tick (6500, 2, false, false) == Action::reopen, "Recover disconnected ASIO");
+    recovery.attempted (7000, 2);
+    ok &= check (recovery.tick (7500, 2, false, false) == Action::none, "Reopen grace");
+    ok &= check (recovery.tick (10000, 2, false, false) == Action::reopen, "Retry missing device");
+    recovery.attempted (10500, 2);
+    ok &= check (recovery.tick (11000, 3, true, false) == Action::none, "Recovered callback");
+    ok &= check (recovery.tick (11500, 4, true, false) == Action::none, "No unnecessary restart");
+    recovery.requestNow (11500);
+    ok &= check (recovery.tick (11500, 4, true, true) == Action::callbackBusy, "Manual restart defers active callback");
+    ok &= check (recovery.tick (12000, 5, true, false) == Action::reopen, "Manual request uses same policy");
     // Verify exact production admission gate with a real racing reader.
     askp::live::RealtimeReadGate gate;
     {

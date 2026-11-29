@@ -178,3 +178,4 @@ include("${CMAKE_CURRENT_LIST_DIR}/SC220P13ProDigitalMixerSurface.cmake")
 
 # P14 implements ASIO-first and a separately clocked best-effort broadcast bus.
 include("${CMAKE_CURRENT_LIST_DIR}/SC220P14AsioFirstBroadcast.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/SC220P19AsioRecovery.cmake")

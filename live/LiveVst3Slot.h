@@ -18,7 +18,7 @@ class LiveVst3Slot final
     };
 public:
     using PreparedInstance = InputVst3Rack::PreparedInstance;
-    bool install (PreparedInstance candidate, double rate, int block)
+    bool install (PreparedInstance candidate, double rate, int block, bool initiallyBypassed = false)
     {
         const juce::ScopedLock lock (control);
         collectLocked();
@@ -28,7 +28,7 @@ public:
             return false;
         }
         auto next = std::make_unique<State>();
-        next->rack.install (std::move (candidate), rate, block);
+        next->rack.install (std::move (candidate), rate, block, initiallyBypassed);
         next->generation = ++generation;
         replaceLocked (std::move (next));
         return true;

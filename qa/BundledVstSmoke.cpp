@@ -1,5 +1,6 @@
 #include "InputVst3Rack.h"
 #include "LiveVst3Slot.h"
+#include "FxSessionState.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <cmath>
 #include <iostream>
@@ -18,8 +19,25 @@ int main (int argc, char** argv)
             std::cerr << "Generic VST3 instantiation failed: " << error << "\n";
             return 3;
         }
+        // Real vendor state roundtrip through the production session codec.
+        juce::MemoryBlock raw, decoded;
+        effect->getStateInformation (raw);
+        if (raw.getSize() > askp::live::FxSessionState::maxStateBytes) return 12;
+        const int uid = effect->getPluginDescription().uniqueId;
+        auto record = askp::live::FxSessionState::emptyRecord (0);
+        record->setAttribute ("state", raw.getSize() == 0 ? juce::String()
+            : juce::Base64::toBase64 (raw.getData(), raw.getSize()));
+        if (! askp::live::FxSessionState::decode (*record, decoded) || raw != decoded) return 13;
+        askp::live::InputVst3Rack::PreparedInstance restored;
+        if (askp::live::InputVst3Rack::createPrepared (plugin, 48000.0, 256, restored, &uid).isNotEmpty()
+            || restored->getPluginDescription().uniqueId != uid) return 14;
+        if (decoded.getSize() != 0)
+            restored->setStateInformation (decoded.getData(), static_cast<int> (decoded.getSize()));
+        effect->releaseResources();
+        effect.reset();
         askp::live::InputVst3Rack rack;
-        rack.install (std::move (effect), 48000.0, 256);
+        rack.install (std::move (restored), 48000.0, 256);
+        std::cout << "PASS: vendor state encoded/decoded and restored to exact VST3 UID\\n";
         if (rack.getLatencySamples() > 8192)
             return 4;
         juce::MidiBuffer midi;

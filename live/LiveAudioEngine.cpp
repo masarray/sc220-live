@@ -54,7 +54,9 @@ LiveAudioEngine::~LiveAudioEngine()
     deviceManager.removeChangeListener (this);
 }
 
-bool LiveAudioEngine::initialise (const juce::XmlElement* savedDeviceState)
+bool LiveAudioEngine::initialise (const juce::XmlElement* savedDeviceState,
+                                  const juce::XmlElement* savedFx,
+                                  std::function<void()> restoreSignature)
 {
     auto error = deviceManager.initialise (2, 2, savedDeviceState, true);
     if (error.isNotEmpty())
@@ -94,7 +96,19 @@ bool LiveAudioEngine::initialise (const juce::XmlElement* savedDeviceState)
     // in the realtime callback.
     const char* const defaultVoiceFx[] { "ArSonEQ", "ArSonComp", "ArSonVerb" };
     juce::String siblingWarnings;
-    for (int slot = 0; slot < fxSlotsPerChannel; ++slot)
+    if (FxSessionState::valid (savedFx))
+    {
+        for (int index = 0; index < FxSessionState::slots; ++index)
+        {
+            fxRecords[static_cast<std::size_t> (index)] =
+                std::make_unique<juce::XmlElement> (*FxSessionState::find (*savedFx, index));
+            const auto restoreError = restoreFx (index / fxSlotsPerChannel,
+                index % fxSlotsPerChannel, pluginRate, pluginBlock);
+            if (restoreError.isNotEmpty())
+                siblingWarnings += "FX " + juce::String (index + 1) + ": " + restoreError + ". ";
+        }
+    }
+    else for (int slot = 0; slot < fxSlotsPerChannel; ++slot)
     {
         const auto path = getBundledFxFile (defaultVoiceFx[slot]);
         if (! path.exists())
@@ -107,7 +121,11 @@ bool LiveAudioEngine::initialise (const juce::XmlElement* savedDeviceState)
         const auto fxError = InputVst3Rack::createPrepared (
             path, pluginRate, pluginBlock, effect);
         if (fxError.isEmpty())
-            rackAt (0, slot).install (std::move (effect), pluginRate, pluginBlock);
+        {
+            const int uid = effect->getPluginDescription().uniqueId;
+            if (rackAt (0, slot).install (std::move (effect), pluginRate, pluginBlock))
+                rememberFx (0, slot, path, uid);
+        }
         else
             siblingWarnings += juce::String (defaultVoiceFx[slot])
                 + ": " + fxError + ". ";
@@ -115,13 +133,14 @@ bool LiveAudioEngine::initialise (const juce::XmlElement* savedDeviceState)
     if (siblingWarnings.isNotEmpty())
     {
         const juce::ScopedLock lock (statusLock);
-        lastError = "Bundled Voice FX incomplete: " + siblingWarnings;
+        lastError = "FX restore incomplete: " + siblingWarnings;
     }
 
     // Music insert bays stay empty until chosen (low idle CPU and no duplicate
     // reverb tail). Any bundled plugin can be selected from the slot's '...'
     // menu on either Voice or PC Music.
 
+    if (restoreSignature) restoreSignature(); // Parameters now bound; audio not registered.
     if (! callbackRegistered.exchange (true))
         deviceManager.addAudioCallback (this);
     refreshDeviceStatus();
@@ -255,8 +274,10 @@ juce::String LiveAudioEngine::loadChannelFx (int channel, int slot, const juce::
         candidate->releaseResources();
         return "ASIO device format changed during VST3 preparation; retry.";
     }
+    const int uid = candidate->getPluginDescription().uniqueId;
     if (! rackAt (channel, slot).install (std::move (candidate), rate, block))
         return "FX slot is retiring a previous processor or has an open editor; existing effect preserved.";
+    rememberFx (channel, slot, pluginFile, uid);
     publishLatencyEstimate();
     return {};
 }
@@ -265,9 +286,107 @@ bool LiveAudioEngine::removeChannelFx (int channel, int slot)
     if (! juce::isPositiveAndBelow (channel, 2) || ! juce::isPositiveAndBelow (slot, fxSlotsPerChannel))
         return false;
     if (! rackAt (channel, slot).clear()) return false;
+    fxRecords[static_cast<std::size_t> (channel * fxSlotsPerChannel + slot)].reset();
     publishLatencyEstimate();
     return true;
 }
+void LiveAudioEngine::rememberFx (int channel, int slot, const juce::File& path, int uid)
+{
+    const int index = channel * fxSlotsPerChannel + slot;
+    auto node = FxSessionState::emptyRecord (index);
+    node->setAttribute ("kind", "external");
+    node->setAttribute ("path", path.getFullPathName());
+    for (const auto* name : { "ArSonEQ", "ArSonComp", "ArSonVerb" })
+        if (path == getBundledFxFile (name))
+        {
+            node->setAttribute ("kind", "bundle");
+            node->setAttribute ("path", name);
+            break;
+        }
+    node->setAttribute ("uid", uid);
+    fxRecords[static_cast<std::size_t> (index)] = std::move (node);
+}
+
+juce::String LiveAudioEngine::restoreFx (int channel, int slot, double rate, int block)
+{
+    auto& record = fxRecords[static_cast<std::size_t> (channel * fxSlotsPerChannel + slot)];
+    if (! record || record->getStringAttribute ("kind") == "empty") return {};
+    const auto path = record->getStringAttribute ("kind") == "bundle"
+        ? getBundledFxFile (record->getStringAttribute ("path"))
+        : juce::File (record->getStringAttribute ("path"));
+    if (! path.exists()) return "Saved VST3 is unavailable: " + path.getFullPathName();
+    juce::MemoryBlock state;
+    if (! FxSessionState::decode (*record, state)) return "Invalid saved VST3 state";
+    const int uid = record->getIntAttribute ("uid");
+    InputVst3Rack::PreparedInstance candidate;
+    const auto error = InputVst3Rack::createPrepared (path, rate, block, candidate, &uid);
+    if (error.isNotEmpty()) return error;
+    if (state.getSize() != 0)
+        candidate->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    if (candidate->getLatencySamples() > 8192
+        || candidate->getTotalNumInputChannels() != 2 || candidate->getTotalNumOutputChannels() != 2
+        || (callbackRegistered.load() && (currentSampleRate.load() != rate || currentBufferSize.load() != block)))
+    {
+        candidate->releaseResources();
+        return "Saved state is incompatible with the current stereo live format";
+    }
+    if (! rackAt (channel, slot).install (std::move (candidate), rate, block,
+                                         record->getBoolAttribute ("bypass", false)))
+        return "FX slot is busy";
+    return {};
+}
+
+juce::String LiveAudioEngine::getMissingChannelFxName (int channel, int slot) const
+{
+    if (! juce::isPositiveAndBelow (channel, 2) || ! juce::isPositiveAndBelow (slot, fxSlotsPerChannel)
+        || hasChannelFx (channel, slot)) return {};
+    const auto& node = fxRecords[static_cast<std::size_t> (channel * fxSlotsPerChannel + slot)];
+    if (! node || node->getStringAttribute ("kind") == "empty") return {};
+    return node->getStringAttribute ("name", node->getStringAttribute ("path"));
+}
+
+juce::String LiveAudioEngine::retryChannelFx (int channel, int slot)
+{
+    if (getMissingChannelFxName (channel, slot).isEmpty()) return "No unavailable FX to retry";
+    const auto rate = currentSampleRate.load();
+    const auto block = currentBufferSize.load();
+    if (rate <= 0.0 || block <= 0) return "Audio device is not ready";
+    const auto error = restoreFx (channel, slot, rate, block);
+    if (error.isEmpty()) publishLatencyEstimate();
+    return error;
+}
+
+std::unique_ptr<juce::XmlElement> LiveAudioEngine::captureFxSessionForShutdown()
+{
+    // Never query opaque vendor state concurrently with processBlock.
+    // JUCE removes the callback under its callback lock, then invokes stopped.
+    stopTimer();
+    if (callbackRegistered.exchange (false)) deviceManager.removeAudioCallback (this);
+    auto root = std::make_unique<juce::XmlElement> ("SC220FxRack");
+    root->setAttribute ("version", 1);
+    for (int index = 0; index < FxSessionState::slots; ++index)
+    {
+        const int channel = index / fxSlotsPerChannel, slot = index % fxSlotsPerChannel;
+        const auto& record = fxRecords[static_cast<std::size_t> (index)];
+        auto node = record ? std::make_unique<juce::XmlElement> (*record)
+                           : FxSessionState::emptyRecord (index);
+        if (auto* processor = rackAt (channel, slot).getProcessor())
+        {
+            if (! record || node->getStringAttribute ("kind") == "empty") return {};
+            juce::MemoryBlock state;
+            processor->getStateInformation (state);
+            if (state.getSize() > FxSessionState::maxStateBytes) return {};
+            node->setAttribute ("state", state.getSize() == 0 ? juce::String()
+                : juce::Base64::toBase64 (state.getData(), state.getSize()));
+            node->setAttribute ("name", processor->getName());
+            node->setAttribute ("bypass", rackAt (channel, slot).isBypassed());
+        }
+        // Unavailable saved effects retain their full desired state, not empty.
+        root->addChildElement (node.release());
+    }
+    return FxSessionState::valid (root.get()) ? std::move (root) : nullptr;
+}
+
 juce::String LiveAudioEngine::loadVoiceVst3 (const juce::File& file)
 {
     return loadChannelFx (0, 0, file);

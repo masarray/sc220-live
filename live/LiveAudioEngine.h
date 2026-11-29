@@ -10,6 +10,8 @@
 #include "ProgrammeLoudnessIntegrator.h"
 #include "ProgrammeTelemetryTransport.h"
 #include "CallbackDeadlineProfile.h"
+#include "FxSessionState.h"
+#include <functional>
 #include "AsioRecoveryPolicy.h"
 #include <juce_events/juce_events.h>
 
@@ -103,7 +105,13 @@ public:
     LiveAudioEngine();
     ~LiveAudioEngine() override;
 
-    bool initialise (const juce::XmlElement* savedDeviceState = nullptr);
+    bool initialise (const juce::XmlElement* savedDeviceState = nullptr,
+                     const juce::XmlElement* savedFx = nullptr,
+                     std::function<void()> restoreSignature = {});
+    // Only called during final application shutdown, after closing FX editors.
+    std::unique_ptr<juce::XmlElement> captureFxSessionForShutdown();
+    juce::String getMissingChannelFxName (int channel, int slot) const;
+    juce::String retryChannelFx (int channel, int slot);
     void shutdown();
 
     juce::AudioDeviceManager& getDeviceManager() noexcept { return deviceManager; }
@@ -330,6 +338,10 @@ private:
     std::array<LiveVst3Slot, 3> musicVst3;      // PC Music FX1 / FX2 / FX3.
     LiveVst3Slot& rackAt (int channel, int slot) noexcept;
     const LiveVst3Slot& rackAt (int channel, int slot) const noexcept;
+    void rememberFx (int channel, int slot, const juce::File& path, int uid);
+    juce::String restoreFx (int channel, int slot, double rate, int block);
+    // Message-thread-owned desired records, including unavailable modules.
+    std::array<std::unique_ptr<juce::XmlElement>, FxSessionState::slots> fxRecords;
     // Frozen-profile upper-band suppressor: per-engine audio-thread state,
     // never function-static shared across multiple engine instances/devices.
     float p6bLow1L = 0.0f, p6bLow2L = 0.0f;

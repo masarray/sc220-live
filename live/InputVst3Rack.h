@@ -15,8 +15,10 @@ public:
     InputVst3Rack() = default;
     using PreparedInstance = std::unique_ptr<juce::AudioPluginInstance>;
     static juce::String createPrepared (const juce::File& file, double sampleRate,
-                                        int blockSize, PreparedInstance& result);
-    void install (PreparedInstance prepared, double sampleRate, int maximumBlockSize);
+                                        int blockSize, PreparedInstance& result,
+                                        const int* expectedUid = nullptr);
+    void install (PreparedInstance prepared, double sampleRate, int maximumBlockSize,
+                  bool initiallyBypassed = false);
     void clear();
     void prepare (double sampleRate, int maximumBlockSize);
     void release();

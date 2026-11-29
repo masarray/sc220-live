@@ -4,7 +4,7 @@
 namespace askp::live {
 
 juce::String InputVst3Rack::createPrepared (const juce::File& file, double sampleRate,
-                                           int blockSize, PreparedInstance& result)
+                                           int blockSize, PreparedInstance& result, const int* expectedUid)
 {
     result.reset();
     if (! file.exists() || ! file.hasFileExtension (".vst3"))
@@ -25,7 +25,8 @@ juce::String InputVst3Rack::createPrepared (const juce::File& file, double sampl
     PreparedInstance candidate;
     for (auto* desc : descriptions)
     {
-        if (desc == nullptr || desc->isInstrument)
+        if (desc == nullptr || desc->isInstrument
+            || (expectedUid != nullptr && desc->uniqueId != *expectedUid))
             continue;
         candidate = formats.createPluginInstance (*desc, sampleRate, blockSize, error);
         if (candidate != nullptr)
@@ -83,12 +84,12 @@ void InputVst3Rack::allocateDryAlignment (double sampleRate, int maximumBlockSiz
 }
 
 void InputVst3Rack::install (PreparedInstance replacement,
-                             double sampleRate, int maximumBlockSize)
+                             double sampleRate, int maximumBlockSize, bool initiallyBypassed)
 {
     release();
     instance = std::move (replacement);
     name = instance != nullptr ? instance->getName() : juce::String();
-    bypassed.store (false, std::memory_order_release);
+    bypassed.store (initiallyBypassed, std::memory_order_release);
     prepared = instance != nullptr;
     if (prepared)
         allocateDryAlignment (sampleRate, maximumBlockSize);

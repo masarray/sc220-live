@@ -1,5 +1,6 @@
 #pragma once
 
+#include "RealtimeReadGate.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
@@ -11,7 +12,7 @@ namespace askp::live {
 
 // Captures a selected Windows render endpoint through WASAPI loopback and
 // exposes a realtime-safe stereo FIFO to the main audio graph. The COM/WASAPI
-// client lives entirely on its own high-priority thread; the audio callback
+// client lives entirely on its own secondary worker thread; the audio callback
 // only reads already-converted float samples from the lock-free FIFO.
 class PcAudioLoopbackCapture final : private juce::Thread
 {
@@ -54,14 +55,22 @@ public:
     float peakDbR() const noexcept { return peakR.load(); }
     int underflows() const noexcept { return underflowCount.load(); }
     int overflows() const noexcept { return overflowCount.load(); }
-    int bufferedSamples() const noexcept { return fifo.getNumReady(); }
+    int bufferedSamples() const noexcept
+    {
+        RealtimeReadGate::Lease lease (readGate);
+        return lease ? fifo.getNumReady() : 0;
+    }
     juce::String lastError() const;
 
 private:
     void run() override;
+    void captureOnce();
     void setError (juce::String message);
     void push (const float* left, const float* right, int numSamples) noexcept;
 
+    mutable RealtimeReadGate readGate;
+    bool preparedForCapture = false; // Serialized control/lifecycle owner.
+    std::atomic<bool> discardRequested { false };
     juce::AudioBuffer<float> ringBuffer;
     juce::AbstractFifo fifo { 1 };
     std::atomic<double> targetRate { 48000.0 };

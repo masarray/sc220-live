@@ -1,4 +1,7 @@
 #include "MonitorOutputClient.h"
+#include "RealtimeReadGate.h"
+#include <atomic>
+#include <thread>
 #include <juce_core/juce_core.h>
 #include <iostream>
 
@@ -13,6 +16,47 @@ int main()
         return true;
     };
     bool ok = true;
+    // Verify exact production admission gate with a real racing reader.
+    askp::live::RealtimeReadGate gate;
+    {
+        askp::live::RealtimeReadGate::Lease denied (gate);
+        ok &= check (! static_cast<bool> (denied), "Gate starts closed");
+    }
+    gate.open();
+    {
+        askp::live::RealtimeReadGate::Lease held (gate);
+        gate.close();
+        ok &= check (static_cast<bool> (held) && ! gate.drained(),
+                     "A live reader prevents destructive reconfiguration");
+        askp::live::RealtimeReadGate::Lease denied (gate);
+        ok &= check (! static_cast<bool> (denied), "Closed gate rejects late readers");
+    }
+    ok &= check (gate.drained(), "Last reader releases lifecycle gate");
+    std::atomic<bool> stop { false }, overlap { false };
+    std::atomic<int> active { 0 };
+    std::thread reader ([&]
+    {
+        while (! stop.load())
+        {
+            askp::live::RealtimeReadGate::Lease lease (gate);
+            if (lease)
+            {
+                active.fetch_add (1);
+                std::this_thread::yield();
+                active.fetch_sub (1);
+            }
+        }
+    });
+    for (int i = 0; i < 10000; ++i)
+    {
+        gate.open();
+        gate.close();
+        while (! gate.drained()) std::this_thread::yield();
+        if (active.load() != 0) overlap.store (true);
+    }
+    stop.store (true);
+    reader.join();
+    ok &= check (! overlap.load(), "No admitted reader overlaps closed/drained reset window");
     ok &= check (aux.acceptsEndpoint ("Speakers (Recording Tech SC220)"),
                  "Aux should accept physical speakers");
     ok &= check (! aux.acceptsEndpoint ("CABLE Input (VB-Audio Virtual Cable)"),

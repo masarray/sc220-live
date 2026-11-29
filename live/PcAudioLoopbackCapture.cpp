@@ -140,7 +140,25 @@ PcAudioLoopbackCapture::~PcAudioLoopbackCapture()
 
 void PcAudioLoopbackCapture::prepare (double targetSampleRate, int fifoDurationMs)
 {
+    preparedForCapture = false;
     stop();
+    // Stop the producer, close reader admission, then wait only on the
+    // lifecycle/control side. Never resize a buffer used by an ASIO reader.
+    const auto deadline = juce::Time::getMillisecondCounterHiRes() + 250.0;
+    while (! readGate.drained())
+    {
+        if (juce::Time::getMillisecondCounterHiRes() >= deadline)
+        {
+            setError ("PC Audio buffer is still in use; capture reconfiguration deferred.");
+            return;
+        }
+        juce::Thread::sleep (1);
+    }
+    if (isThreadRunning())
+    {
+        setError ("PC Audio worker did not exit; capture reconfiguration deferred.");
+        return;
+    }
 
     const auto safeRate = juce::jlimit (8000.0, 384000.0, targetSampleRate);
     const auto capacity = juce::jmax (4096,
@@ -156,16 +174,24 @@ void PcAudioLoopbackCapture::prepare (double targetSampleRate, int fifoDurationM
     peakR.store (-120.0f);
     underflowCount.store (0);
     overflowCount.store (0);
+    discardRequested.store (false, std::memory_order_release);
+    preparedForCapture = true;
 }
 
 bool PcAudioLoopbackCapture::start()
 {
 #if JUCE_WINDOWS
+    if (! preparedForCapture)
+        return false;
     if (isThreadRunning())
         return true;
 
     setError ({});
-    return startThread (juce::Thread::Priority::highest);
+    // This is a secondary source, not the hardware ASIO clock master.
+    if (! startThread (juce::Thread::Priority::normal))
+        return false;
+    readGate.open();
+    return true;
 #else
     setError ("PC Audio loopback is only available on Windows.");
     return false;
@@ -174,6 +200,7 @@ bool PcAudioLoopbackCapture::start()
 
 void PcAudioLoopbackCapture::stop()
 {
+    readGate.close();
     signalThreadShouldExit();
     stopThread (2500);
     running.store (false);
@@ -262,36 +289,20 @@ bool PcAudioLoopbackCapture::isUnsafeVirtualEndpoint (const juce::String& name) 
 bool PcAudioLoopbackCapture::endpointWouldConflict (const juce::String& requestedEndpoint,
                                                      const juce::String& streamOutput)
 {
-    if (streamOutput.trim().isEmpty())
-        return false;
-
     juce::String resolved = requestedEndpoint.trim();
-    const auto endpoints = availableEndpoints();
     if (resolved.isEmpty() || resolved.equalsIgnoreCase (systemDefaultLabel))
     {
-        for (const auto& endpoint : endpoints)
+        for (const auto& endpoint : availableEndpoints())
             if (endpoint.isDefault)
             {
                 resolved = endpoint.name;
                 break;
             }
     }
-    else
-    {
-        for (const auto& endpoint : endpoints)
-            if (endpoint.name.equalsIgnoreCase (resolved))
-            {
-                resolved = endpoint.name;
-                break;
-            }
-    }
-
-    if (resolved.isEmpty())
-        return false;
-
-    return endpointNamesMatch (resolved, streamOutput)
-        || (isUnsafeVirtualEndpoint (resolved)
-            && isUnsafeVirtualEndpoint (streamOutput));
+    // Reject the virtual source even before a broadcast sink is configured.
+    // Explicit physical labels need no repeated Windows endpoint enumeration.
+    return isUnsafeVirtualEndpoint (resolved)
+        || endpointNamesMatch (resolved, streamOutput);
 }
 
 juce::String PcAudioLoopbackCapture::selectEndpoint (const juce::String& name)
@@ -355,11 +366,38 @@ juce::String PcAudioLoopbackCapture::selectedEndpointId() const
 int PcAudioLoopbackCapture::read (juce::AudioBuffer<float>& destination,
                                   int numSamples) noexcept
 {
-    if (destination.getNumChannels() < 2 || numSamples <= 0)
+    if (destination.getNumChannels() < 2 || numSamples <= 0
+        || numSamples > destination.getNumSamples())
         return 0;
 
     destination.clear (0, 0, numSamples);
     destination.clear (1, 0, numSamples);
+
+    RealtimeReadGate::Lease lease (readGate);
+    if (! lease)
+        return 0; // Control is reconfiguring; ASIO continues without PC Music.
+
+    // Only this consumer advances the FIFO read position. Drop stale data on
+    // capture discontinuity/reconnect or excessive backlog, not the ASIO clock.
+    const auto discard = [this] (int count) noexcept
+    {
+        int s1 = 0, n1 = 0, s2 = 0, n2 = 0;
+        fifo.prepareToRead (count, s1, n1, s2, n2);
+        fifo.finishedRead (n1 + n2);
+    };
+    if (discardRequested.exchange (false, std::memory_order_acq_rel))
+        discard (fifo.getNumReady());
+    if (! running.load (std::memory_order_acquire))
+        return 0;
+    const double rate = targetRate.load (std::memory_order_relaxed);
+    const int highWater = juce::jmax (numSamples * 3, juce::roundToInt (rate * 0.120));
+    const int target = juce::jmax (numSamples, juce::roundToInt (rate * 0.050));
+    const int ready = fifo.getNumReady();
+    if (ready > highWater)
+    {
+        discard (ready - target);
+        overflowCount.fetch_add (1, std::memory_order_relaxed);
+    }
 
     const int available = juce::jmin (numSamples, fifo.getNumReady());
     if (available <= 0)
@@ -438,6 +476,22 @@ void PcAudioLoopbackCapture::push (const float* left, const float* right,
 void PcAudioLoopbackCapture::run()
 {
 #if JUCE_WINDOWS
+    // All open/close/retry operations remain on this secondary thread.
+    while (! threadShouldExit())
+    {
+        captureOnce();
+        running.store (false, std::memory_order_release);
+        captureSampleRate.store (0.0, std::memory_order_release);
+        discardRequested.store (true, std::memory_order_release);
+        if (! threadShouldExit())
+            wait (1000); // bounded retry cadence, never in the ASIO callback
+    }
+#endif
+}
+
+void PcAudioLoopbackCapture::captureOnce()
+{
+#if JUCE_WINDOWS
     ScopedComInitialiser com;
     if (! com.usable())
     {
@@ -479,12 +533,24 @@ void PcAudioLoopbackCapture::run()
         const auto endpointId = getDeviceId (*endpoint.Get());
         auto endpointName = getDeviceFriendlyName (*endpoint.Get());
         if (endpointName.isEmpty())
-            endpointName = endpointId;
+        {
+            setError ("PC Audio endpoint identity unavailable; capture refused.");
+            return;
+        }
+        // Resolve-time validation is essential: Windows default can change
+        // after the GUI checked it. Never open our own virtual broadcast feed.
+        if (isUnsafeVirtualEndpoint (endpointName))
+        {
+            setError ("PC Audio loopback blocked: resolved endpoint is a virtual cable.");
+            return;
+        }
         const juce::ScopedLock lock (endpointLock);
         activeEndpointId = endpointId;
         activeEndpointFriendlyName = endpointName;
     }
 
+    if (SUCCEEDED (hr) && endpoint == nullptr)
+        hr = E_POINTER;
     if (SUCCEEDED (hr))
         hr = endpoint->Activate (__uuidof (IAudioClient), CLSCTX_ALL, nullptr,
                                  reinterpret_cast<void**> (client.GetAddressOf()));
@@ -528,7 +594,8 @@ void PcAudioLoopbackCapture::run()
     const double sourceRate = static_cast<double> (format->nSamplesPerSec);
     const double destinationRate = targetRate.load();
     captureSampleRate.store (sourceRate);
-    running.store (true);
+    discardRequested.store (true, std::memory_order_release);
+    running.store (true, std::memory_order_release);
     setError ({});
 
     juce::LagrangeInterpolator leftResampler;
@@ -537,18 +604,25 @@ void PcAudioLoopbackCapture::run()
     std::vector<float> inputRight;
     std::vector<float> outputLeft;
     std::vector<float> outputRight;
+    int pending = 0;
+    const double speedRatio = sourceRate / destinationRate;
+    const bool conversion = std::abs (sourceRate - destinationRate) >= 0.5;
 
     while (! threadShouldExit())
     {
         const DWORD waitResult = WaitForSingleObject (eventHandle, 100);
         if (waitResult != WAIT_OBJECT_0 && waitResult != WAIT_TIMEOUT)
+        {
+            fail ("PC Audio capture event wait failed", E_FAIL);
             break;
+        }
 
         UINT32 packetFrames = 0;
-        while (! threadShouldExit()
-               && SUCCEEDED (capture->GetNextPacketSize (&packetFrames))
-               && packetFrames > 0)
+        while (! threadShouldExit())
         {
+            hr = capture->GetNextPacketSize (&packetFrames);
+            if (FAILED (hr) || packetFrames == 0)
+                break;
             BYTE* data = nullptr;
             DWORD packetFlags = 0;
             UINT32 frames = 0;
@@ -556,41 +630,82 @@ void PcAudioLoopbackCapture::run()
             if (FAILED (hr))
                 break;
 
-            inputLeft.resize (frames);
-            inputRight.resize (frames);
+            if ((packetFlags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0)
+            {
+                leftResampler.reset();
+                rightResampler.reset();
+                pending = 0;
+                discardRequested.store (true, std::memory_order_release);
+            }
+            const int offset = pending;
+            inputLeft.resize (static_cast<size_t> (offset) + frames);
+            inputRight.resize (static_cast<size_t> (offset) + frames);
             const bool silent = (packetFlags & AUDCLNT_BUFFERFLAGS_SILENT) != 0 || data == nullptr;
             for (UINT32 frame = 0; frame < frames; ++frame)
             {
                 if (silent)
                 {
-                    inputLeft[frame] = 0.0f;
-                    inputRight[frame] = 0.0f;
+                    inputLeft[static_cast<size_t> (offset) + frame] = 0.0f;
+                    inputRight[static_cast<size_t> (offset) + frame] = 0.0f;
                     continue;
                 }
 
                 const BYTE* frameData = data + static_cast<size_t> (frame) * frameBytes;
-                inputLeft[frame] = readPcmSample (frameData, 0, *format);
-                inputRight[frame] = readPcmSample (frameData, channels > 1 ? 1 : 0, *format);
+                inputLeft[static_cast<size_t> (offset) + frame] = readPcmSample (frameData, 0, *format);
+                inputRight[static_cast<size_t> (offset) + frame] = readPcmSample (frameData, channels > 1 ? 1 : 0, *format);
             }
 
-            if (std::abs (sourceRate - destinationRate) < 0.5)
+            // Release the driver-owned packet before doing SRC or FIFO work.
+            hr = capture->ReleaseBuffer (frames);
+            if (FAILED (hr))
+                break;
+
+            pending = offset + static_cast<int> (frames);
+            if (! conversion)
             {
-                push (inputLeft.data(), inputRight.data(), static_cast<int> (frames));
+                push (inputLeft.data(), inputRight.data(), pending);
+                pending = 0;
             }
             else
             {
-                const double speedRatio = sourceRate / destinationRate;
-                const int outputFrames = juce::jmax (1,
-                    static_cast<int> (std::floor (static_cast<double> (frames) / speedRatio)));
-                outputLeft.resize (static_cast<size_t> (outputFrames));
-                outputRight.resize (static_cast<size_t> (outputFrames));
-                leftResampler.process (speedRatio, inputLeft.data(), outputLeft.data(), outputFrames);
-                rightResampler.process (speedRatio, inputRight.data(), outputRight.data(), outputFrames);
-                push (outputLeft.data(), outputRight.data(), outputFrames);
+                // Preserve input not consumed by the stateful interpolator.
+                // The conservative guard plus the bounded JUCE overload avoid
+                // reading past a short/irregular WASAPI packet.
+                const int guard = static_cast<int> (std::ceil (speedRatio)) + 2;
+                const int outputFrames = pending > guard
+                    ? static_cast<int> (std::floor ((pending - guard) / speedRatio)) : 0;
+                if (outputFrames > 0)
+                {
+                    outputLeft.resize (static_cast<size_t> (outputFrames));
+                    outputRight.resize (static_cast<size_t> (outputFrames));
+                    const int usedL = leftResampler.process (speedRatio, inputLeft.data(),
+                        outputLeft.data(), outputFrames, pending, 0);
+                    const int usedR = rightResampler.process (speedRatio, inputRight.data(),
+                        outputRight.data(), outputFrames, pending, 0);
+                    if (usedL != usedR || usedL <= 0 || usedL > pending)
+                    {
+                        leftResampler.reset();
+                        rightResampler.reset();
+                        pending = 0;
+                        discardRequested.store (true, std::memory_order_release);
+                    }
+                    else
+                    {
+                        push (outputLeft.data(), outputRight.data(), outputFrames);
+                        pending -= usedL;
+                        std::move (inputLeft.begin() + usedL, inputLeft.begin() + usedL + pending,
+                                   inputLeft.begin());
+                        std::move (inputRight.begin() + usedL, inputRight.begin() + usedL + pending,
+                                   inputRight.begin());
+                    }
+                }
             }
-
-            capture->ReleaseBuffer (frames);
             packetFrames = 0;
+        }
+        if (FAILED (hr))
+        {
+            fail ("WASAPI PC Audio capture interrupted; retrying", hr);
+            break;
         }
     }
 

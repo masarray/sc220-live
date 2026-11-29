@@ -74,3 +74,14 @@ require("vstSwapSuspended.store (true, std::memory_order_seq_cst)" in engine
         and "audioCallbacksInFlight.load (std::memory_order_seq_cst)" in engine
         and "inFlight.fetch_add (1, std::memory_order_seq_cst)" in engine,
         "VST3 swap gate and callback admission require a single total order")
+
+# P18 capture safety: backing storage and FIFO reset require a closed/drained read gate.
+pc = source("live/PcAudioLoopbackCapture.cpp")
+require("RealtimeReadGate::Lease lease (readGate)" in pc and "while (! readGate.drained())" in pc,
+        "PC Audio callback must use lifecycle-safe capture admission")
+require("captureOnce();" in pc and "wait (1000)" in pc and "isUnsafeVirtualEndpoint (endpointName)" in pc,
+        "PC capture retries and rejects resolved virtual endpoints independently")
+require("outputFrames, pending, 0" in pc and "pending -= usedL" in pc,
+        "PC packet SRC must use bounded input and carry unconsumed samples")
+require("Thread::Priority::highest" not in pc,
+        "Secondary PC loopback must not use highest thread priority")

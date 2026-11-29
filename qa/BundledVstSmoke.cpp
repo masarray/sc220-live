@@ -3,11 +3,53 @@
 #include "FxSessionState.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <cmath>
+#include <cstring>
 #include <iostream>
+
+namespace {
+bool sessionCodecAudit()
+{
+    using State = askp::live::FxSessionState;
+    juce::XmlElement root ("SC220FxRack");
+    root.setAttribute ("version", 1);
+    for (int i = 0; i < State::slots; ++i)
+        root.addChildElement (State::emptyRecord (i).release());
+    if (! State::valid (&root) || State::valid (nullptr)) return false;
+    auto* node = root.getFirstChildElement();
+    node->setAttribute ("kind", "bundle");
+    node->setAttribute ("path", "ArSonEQ");
+    node->setAttribute ("uid", -731);
+    node->setAttribute ("bypass", true);
+    const unsigned char bytes[] { 0, 1, 127, 128, 255 };
+    node->setAttribute ("state", juce::Base64::toBase64 (bytes, sizeof bytes));
+    auto parsed = juce::XmlDocument::parse (root.toString());
+    juce::MemoryBlock decoded;
+    if (! State::valid (parsed.get())) return false;
+    const auto* saved = State::find (*parsed, 0);
+    if (! saved || ! saved->getBoolAttribute ("bypass")
+        || ! State::decode (*saved, decoded)
+        || decoded.getSize() != sizeof bytes
+        || std::memcmp (decoded.getData(), bytes, sizeof bytes) != 0) return false;
+    if (State::find (*parsed, 5)->getStringAttribute ("kind") != "empty") return false;
+    node->setAttribute ("state", "!!!");
+    if (State::decode (*node, decoded)) return false;
+    node->setAttribute ("state", "");
+    node->setAttribute ("path", "../untrusted");
+    if (State::valid (&root)) return false;
+    node->setAttribute ("path", "ArSonEQ");
+    root.setAttribute ("version", 99);
+    if (State::valid (&root)) return false;
+    root.setAttribute ("version", 1);
+    root.addChildElement (State::emptyRecord (0).release());
+    return ! State::valid (&root);
+}
+}
 
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    if (! sessionCodecAudit()) { std::cerr << "Session codec regression failed\\n"; return 15; }
+    std::cout << "PASS: six-slot session schema, binary state, empty slot, invalid version and duplicate rejection\\n";
     if (argc == 3 && juce::String (argv[1]) == "--generic")
     {
         const auto plugin = juce::File (juce::String::fromUTF8 (argv[2]));
@@ -24,6 +66,10 @@ int main (int argc, char** argv)
         effect->getStateInformation (raw);
         if (raw.getSize() > askp::live::FxSessionState::maxStateBytes) return 12;
         const int uid = effect->getPluginDescription().uniqueId;
+        const int wrongUid = uid == 0 ? 1 : 0;
+        askp::live::InputVst3Rack::PreparedInstance wrong;
+        if (askp::live::InputVst3Rack::createPrepared (plugin, 48000.0, 256, wrong, &wrongUid).isEmpty()
+            || wrong != nullptr) return 16;
         auto record = askp::live::FxSessionState::emptyRecord (0);
         record->setAttribute ("state", raw.getSize() == 0 ? juce::String()
             : juce::Base64::toBase64 (raw.getData(), raw.getSize()));
@@ -36,7 +82,8 @@ int main (int argc, char** argv)
         effect->releaseResources();
         effect.reset();
         askp::live::InputVst3Rack rack;
-        rack.install (std::move (restored), 48000.0, 256);
+        rack.install (std::move (restored), 48000.0, 256, true);
+        if (! rack.isBypassed()) return 17;
         std::cout << "PASS: vendor state encoded/decoded and restored to exact VST3 UID\\n";
         if (rack.getLatencySamples() > 8192)
             return 4;

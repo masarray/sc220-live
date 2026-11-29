@@ -74,6 +74,32 @@ p23_once(_app [=[        saveState();
         trayIcon.reset();
         mainWindow.reset(); // All plugin editors destroyed before state capture.
         saveState();]=])
+# Scalar Signature saves must not overwrite user data with fallback values
+# when the pinned VST3 could not be loaded at startup.
+function(p23_guard_save first last bridge)
+    string(FIND "${_app}" "${first}" begin)
+    string(FIND "${_app}" "${last}" end)
+    if(begin EQUAL -1 OR end LESS_EQUAL begin)
+        message(FATAL_ERROR "P23 Signature save range missing")
+    endif()
+    string(SUBSTRING "${_app}" ${end} -1 tail)
+    string(FIND "${tail}" ");\n" lineEnd)
+    if(lineEnd EQUAL -1)
+        message(FATAL_ERROR "P23 Signature save end missing")
+    endif()
+    math(EXPR length "${end} - ${begin} + ${lineEnd} + 3")
+    string(SUBSTRING "${_app}" ${begin} ${length} block)
+    string(REPLACE "${block}" "            if (audioEngine->${bridge}().isLoaded())\n            {\n${block}            }\n" _app "${_app}")
+    set(_app "${_app}" PARENT_SCOPE)
+endfunction()
+# Voice presetIndex is not adjacent to the five macro values; guard it alone.
+p23_once(_app [=[            file->setValue ("presetIndex", audioEngine->getPresetIndex());]=]
+              [=[            if (audioEngine->getVoiceEnhancerBridge().isLoaded())
+                file->setValue ("presetIndex", audioEngine->getPresetIndex());]=])
+p23_guard_save("            file->setValue (\"enhance\","
+               "            file->setValue (\"stereoMagic\"," getVoiceEnhancerBridge)
+p23_guard_save("            file->setValue (\"musicPresetIndex\","
+               "            file->setValue (\"musicStereoMagic\"," getMusicEnhancerBridge)
 p23_once(_app [=[            file->setValue ("enhancerBypassed", audioEngine->isBypassed());]=] [=[
             file->setValue ("enhancerBypassed", audioEngine->isBypassed());
             file->setValue ("voiceEnhancerBypassed", audioEngine->isVoiceEnhancerBypassed());

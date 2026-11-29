@@ -9,3 +9,5 @@ Implementation: move Signature scalar restore to the pre-callback hook after bun
 Scope boundary: session save on orderly exit, not crash recovery or explicit preset export/import. In-process third-party plugin state calls may still hang/crash; no claim of native fault isolation. State above 8 MiB per slot is rejected; previous complete snapshot retained. Actual vendor state restoration and generated UI require native CI and physical UI qualification. Sibling VST smoke now performs a binary codec and exact UID restoration check before existing finite processing and bypass tests; it does not prove every vendor parameter or plugin state behavior.
 
 No main merge or public stable release.
+
+Hardening: preserve saved Signature macro values when its binary fails to bind; validate the restored candidate after refreshing preparation. Added smoke coverage for complete six-slot schema, explicit empties, arbitrary binary state, invalid base64, unknown schema version, duplicate indices, exact-UID mismatch, and initial bypass. These tests are compiled/run by native packaging smoke; results pending until exact candidate CI completes.

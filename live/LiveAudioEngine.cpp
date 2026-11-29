@@ -322,7 +322,15 @@ juce::String LiveAudioEngine::restoreFx (int channel, int slot, double rate, int
     const auto error = InputVst3Rack::createPrepared (path, rate, block, candidate, &uid);
     if (error.isNotEmpty()) return error;
     if (state.getSize() != 0)
+    {
         candidate->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+        // State can change plugin topology or latency; refresh the prepared
+        // instance before deriving dry alignment and publishing it.
+        candidate->releaseResources();
+        candidate->setRateAndBufferSizeDetails (rate, block);
+        candidate->prepareToPlay (rate, block);
+        candidate->reset();
+    }
     if (candidate->getLatencySamples() > 8192
         || candidate->getTotalNumInputChannels() != 2 || candidate->getTotalNumOutputChannels() != 2
         || (callbackRegistered.load() && (currentSampleRate.load() != rate || currentBufferSize.load() != block)))

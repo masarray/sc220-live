@@ -137,10 +137,12 @@ private:
     }
     void replaceLocked (std::unique_ptr<State> next)
     {
+        // Snapshot processor metadata before publishing a runnable state.
+        const int nextLatency = next ? next->rack.getLatencySamples() : 0;
         retired = std::move (current);
         current = std::move (next);
         publication.publish (current.get());
-        latency.store (current ? current->rack.getLatencySamples() : 0, std::memory_order_relaxed);
+        latency.store (nextLatency, std::memory_order_relaxed);
         collectLocked();
     }
     void collectLocked()

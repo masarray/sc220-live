@@ -8,6 +8,7 @@ on:
       - 'qa/**'
       - 'assets/**'
       - 'scripts/verify_sc220_preview.py'
+      - 'scripts/analyze_sc220_trace.py'
       - 'docs/P24_HARDWARE_ACCEPTANCE.md'
       - 'CMakeLists.txt'
       - '.github/workflows/sc220-public-windows-ci.yml'
@@ -39,6 +40,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Public realtime source audit failed" }
           cmake -P qa/verify_effective_cmake_pipeline.cmake
           if ($LASTEXITCODE -ne 0) { throw "CMake generator contract failed" }
+          python qa/test_p24_qualification.py
+          if ($LASTEXITCODE -ne 0) { throw "P24 offline qualification regression failed" }
       - name: Configure Windows x64 (public source, no secrets)
         shell: pwsh
         run: |
@@ -137,6 +140,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Copy-Item "docs/P24_HARDWARE_ACCEPTANCE.md" "sc220-staged/HARDWARE-TEST.md" -Force
+          Copy-Item "scripts/analyze_sc220_trace.py" "sc220-staged/analyze_sc220_trace.py" -Force
           Compress-Archive -Path "sc220-staged/*" -DestinationPath "SC220-Live-Windows-x64-VST3-bundled-preview.zip" -CompressionLevel Optimal -Force
           python scripts/verify_sc220_preview.py "SC220-Live-Windows-x64-VST3-bundled-preview.zip" --commit "${{ github.sha }}" --receipt "SC220-preview-receipt.json"
           if ($LASTEXITCODE -ne 0) { throw 'P24 final ZIP integrity gate failed' }

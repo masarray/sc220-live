@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+import stat
 import zipfile
 
 PLUGINS = ("ArSonKuPik", "ArSonEQ", "ArSonComp", "ArSonVerb")
@@ -11,6 +12,12 @@ def verify(path, commit):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("expected full source SHA")
     with zipfile.ZipFile(path) as z:
+        for info in z.infolist():
+            p = PurePosixPath(info.filename)
+            if p.is_absolute() or ".." in p.parts or "\\" in info.filename or ":" in info.filename:
+                raise ValueError("unsafe ZIP path: " + info.filename)
+            if stat.S_ISLNK(info.external_attr >> 16):
+                raise ValueError("unexpected ZIP symlink: " + info.filename)
         names = [n for n in z.namelist() if not n.endswith("/")]
         lower = [n.casefold() for n in names]
         if len(set(lower)) != len(lower):
@@ -30,10 +37,19 @@ def verify(path, commit):
                         (n.startswith(prefix + "/") and n.lower().endswith(".vst3"))]
             if not any(z.read(n)[:2] == b"MZ" for n in binaries):
                 raise ValueError("missing Windows VST3 binary: " + plugin)
-        for n in ("BUILD-INFO.txt", "THIRD_PARTY_NOTICES.md", "HARDWARE-TEST.md"):
+        # Restrict package root to the executable, documentation and four
+        # known plugin packages; never distribute arbitrary build output.
+        docs = {"BUILD-INFO.txt", "THIRD_PARTY_NOTICES.md", "HARDWARE-TEST.md", "analyze_sc220_trace.py"}
+        licenses = {"Plugins/" + p + "-AGPL-3.0.txt" for p in PLUGINS[1:]}
+        for n in names:
+            if n in docs or n in licenses or n in exe:
+                continue
+            if not any(n == "Plugins/" + p + ".vst3" or n.startswith("Plugins/" + p + ".vst3/") for p in PLUGINS):
+                raise ValueError("unexpected package member: " + n)
+        for n in sorted(docs | licenses):
             if n not in names:
                 raise ValueError("missing " + n)
-        if ("SC220 commit: " + commit) not in z.read("BUILD-INFO.txt").decode("utf-8-sig"):
+        if ("SC220 commit: " + commit) not in z.read("BUILD-INFO.txt").decode("utf-8-sig").splitlines():
             raise ValueError("build provenance mismatch")
         if z.testzip() is not None:
             raise ValueError("ZIP CRC error")

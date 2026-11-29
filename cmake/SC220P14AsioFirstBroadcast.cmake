@@ -71,11 +71,9 @@ sc220_p14_once(_engine "add independent broadcast WASAPI selection"
 juce::String LiveAudioEngine::selectBroadcastOutputDevice (const juce::String& name)
 {
     const auto requested = name.trim();
-    if (requested.isNotEmpty()
-        && PcAudioLoopbackCapture::endpointWouldConflict (
-            pcLoopback.requestedEndpointName(), requested))
-        return "Broadcast cannot output to the endpoint captured as PC Music. "
-               "Change PC Music capture to physical playback to avoid feedback.";
+    // PC capture rejects every virtual cable at actual endpoint open.
+    // A Windows default that currently points at VB-CABLE must not prevent
+    // the independent audience output from starting; PC Music remains silent.
     // This method is on the message thread. Endpoint opening takes place on a
     // separate WASAPI worker; this never reconfigures the ASIO device.
     return broadcastOutput.selectOutputDevice (requested, currentSampleRate.load());

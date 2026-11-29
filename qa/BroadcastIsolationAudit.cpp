@@ -1,5 +1,6 @@
 #include "MonitorOutputClient.h"
 #include "RealtimeReadGate.h"
+#include "CaptureSessionEpoch.h"
 #include <atomic>
 #include <thread>
 #include <juce_core/juce_core.h>
@@ -57,6 +58,29 @@ int main()
     stop.store (true);
     reader.join();
     ok &= check (! overlap.load(), "No admitted reader overlaps closed/drained reset window");
+    // Actual production session epoch, not a model. A delayed publication
+    // for a superseded endpoint must never make that endpoint current again.
+    askp::live::CaptureSessionEpoch epoch;
+    const auto first = epoch.request();
+    ok &= check (! epoch.matches (first), "Unopened capture epoch is not readable");
+    epoch.publish (first);
+    ok &= check (epoch.matches (first), "Opened capture epoch is readable");
+    epoch.advance();
+    const auto second = epoch.request();
+    epoch.publish (first);
+    ok &= check (! epoch.matches (first) && ! epoch.matches (second),
+                 "Late old publication cannot resurrect obsolete capture");
+    epoch.publish (second);
+    ok &= check (epoch.matches (second), "Current session becomes readable");
+    for (int i = 0; i < 10000; ++i)
+    {
+        const auto previous = epoch.request();
+        epoch.advance();
+        epoch.publish (previous);
+        if (epoch.matches (previous) || epoch.matches (epoch.request()))
+            ok &= check (false, "Superseded capture is not readable");
+        epoch.publish (epoch.request());
+    }
     ok &= check (aux.acceptsEndpoint ("Speakers (Recording Tech SC220)"),
                  "Aux should accept physical speakers");
     ok &= check (! aux.acceptsEndpoint ("CABLE Input (VB-Audio Virtual Cable)"),

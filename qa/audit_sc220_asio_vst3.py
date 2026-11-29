@@ -94,6 +94,17 @@ require("pcLoopback.selectEndpoint (requested)" in selector
         and "pcLoopback.prepare (" not in selector
         and "pcLoopback.start()" not in selector,
         "PC endpoint selection must be worker-owned and preserve FIFO/ASIO lifetime")
-require("endpointGeneration.fetch_add" in pc and "while (! superseded())" in pc
+require("endpointGeneration.advance()" in pc and "while (! superseded())" in pc
         and "if (superseded())" in pc,
         "PC capture worker must retire superseded sessions and packets")
+
+# P18.2: current default follows identity on the worker; the capture epoch
+# prevents old sessions from supplying audio after selection changes.
+require("endpointGeneration.matches (generation)" in pc
+        and "endpointGeneration.publish (generation)" in pc
+        and "nextDefaultCheck = now + 500.0" in pc
+        and "getDeviceId (*currentDefault.Get()) != resolvedId" in pc,
+        "Capture must follow actual default identity and gate stale session data")
+require("pcLoopback.prepare (sampleRate, 1200, primaryPlayback)" in source("cmake/GenerateSC220PcEndpointRouting.cmake")
+        and "endpointNamesMatch (endpointName, excludedPrimaryPlayback)" in pc,
+        "Startup must retain recovery worker and validate primary output exclusion at open")

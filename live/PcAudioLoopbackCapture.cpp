@@ -138,7 +138,8 @@ PcAudioLoopbackCapture::~PcAudioLoopbackCapture()
     stop();
 }
 
-void PcAudioLoopbackCapture::prepare (double targetSampleRate, int fifoDurationMs)
+void PcAudioLoopbackCapture::prepare (double targetSampleRate, int fifoDurationMs,
+                                      juce::String excludedPlayback)
 {
     preparedForCapture = false;
     stop();
@@ -164,6 +165,8 @@ void PcAudioLoopbackCapture::prepare (double targetSampleRate, int fifoDurationM
     const auto capacity = juce::jmax (4096,
         juce::roundToInt (safeRate * juce::jlimit (250, 4000, fifoDurationMs) / 1000.0));
 
+    excludedPrimaryPlayback = std::move (excludedPlayback);
+    endpointGeneration.advance();
     targetRate.store (safeRate);
     ringBuffer.setSize (2, capacity, false, true, false);
     ringBuffer.clear();
@@ -319,7 +322,7 @@ juce::String PcAudioLoopbackCapture::selectEndpoint (const juce::String& name)
             requestedEndpointFriendlyName.clear();
             activeEndpointId.clear();
             activeEndpointFriendlyName.clear();
-            endpointGeneration.fetch_add (1, std::memory_order_release);
+            endpointGeneration.advance();
         }
         notify();
         return {};
@@ -341,7 +344,7 @@ juce::String PcAudioLoopbackCapture::selectEndpoint (const juce::String& name)
             requestedEndpointFriendlyName = endpoint.name;
             activeEndpointId.clear();
             activeEndpointFriendlyName.clear();
-            endpointGeneration.fetch_add (1, std::memory_order_release);
+            endpointGeneration.advance();
         }
         notify();
         return {};
@@ -400,10 +403,14 @@ int PcAudioLoopbackCapture::read (juce::AudioBuffer<float>& destination,
         fifo.prepareToRead (count, s1, n1, s2, n2);
         fifo.finishedRead (n1 + n2);
     };
+    const auto generation = endpointGeneration.request();
+    if (! running.load (std::memory_order_acquire)
+        || ! endpointGeneration.matches (generation))
+        return 0;
+    // A published epoch is released only after the worker requests a FIFO
+    // discard; the ASIO consumer alone advances the read position.
     if (discardRequested.exchange (false, std::memory_order_acq_rel))
         discard (fifo.getNumReady());
-    if (! running.load (std::memory_order_acquire))
-        return 0;
     const double rate = targetRate.load (std::memory_order_relaxed);
     const int highWater = juce::jmax (numSamples * 3, juce::roundToInt (rate * 0.120));
     const int target = juce::jmax (numSamples, juce::roundToInt (rate * 0.050));
@@ -433,6 +440,15 @@ int PcAudioLoopbackCapture::read (juce::AudioBuffer<float>& destination,
     }
 
     fifo.finishedRead (size1 + size2);
+    // A switch may race the copy. Never deliver a block from a superseded
+    // session to DSP once the new epoch is observed.
+    if (! endpointGeneration.matches (generation)
+        || ! running.load (std::memory_order_acquire))
+    {
+        destination.clear (0, 0, numSamples);
+        destination.clear (1, 0, numSamples);
+        return 0;
+    }
     if (available < numSamples)
         ++underflowCount;
     return available;
@@ -494,7 +510,7 @@ void PcAudioLoopbackCapture::run()
     // All open/close/retry operations remain on this secondary thread.
     while (! threadShouldExit())
     {
-        const auto generation = endpointGeneration.load (std::memory_order_acquire);
+        const auto generation = endpointGeneration.request();
         captureOnce();
         running.store (false, std::memory_order_release);
         captureSampleRate.store (0.0, std::memory_order_release);
@@ -503,7 +519,7 @@ void PcAudioLoopbackCapture::run()
         discardRequested.store (true, std::memory_order_release);
         // Selection supersedes retry delay; a failed unchanged endpoint backs off.
         if (! threadShouldExit()
-            && endpointGeneration.load (std::memory_order_acquire) == generation)
+            && endpointGeneration.request() == generation)
             wait (1000); // bounded retry cadence, never in the ASIO callback
     }
 #endif
@@ -539,12 +555,12 @@ void PcAudioLoopbackCapture::captureOnce()
     {
         const juce::ScopedLock lock (endpointLock);
         requestedId = requestedEndpointId;
-        generation = endpointGeneration.load (std::memory_order_acquire);
+        generation = endpointGeneration.request();
     }
     const auto superseded = [this, generation] () noexcept
     {
         return threadShouldExit()
-            || endpointGeneration.load (std::memory_order_acquire) != generation;
+            || endpointGeneration.request() != generation;
     };
 
     if (SUCCEEDED (hr))
@@ -555,11 +571,14 @@ void PcAudioLoopbackCapture::captureOnce()
             hr = enumerator->GetDefaultAudioEndpoint (eRender, eConsole, endpoint.GetAddressOf());
     }
 
+    juce::String resolvedId, resolvedName;
     if (SUCCEEDED (hr) && endpoint != nullptr)
     {
-        const auto endpointId = getDeviceId (*endpoint.Get());
-        auto endpointName = getDeviceFriendlyName (*endpoint.Get());
-        if (endpointName.isEmpty())
+        resolvedId = getDeviceId (*endpoint.Get());
+        resolvedName = getDeviceFriendlyName (*endpoint.Get());
+        const auto& endpointId = resolvedId;
+        const auto& endpointName = resolvedName;
+        if (endpointId.isEmpty() || endpointName.isEmpty())
         {
             setError ("PC Audio endpoint identity unavailable; capture refused.");
             return;
@@ -571,11 +590,13 @@ void PcAudioLoopbackCapture::captureOnce()
             setError ("PC Audio loopback blocked: resolved endpoint is a virtual cable.");
             return;
         }
-        const juce::ScopedLock lock (endpointLock);
+        if (endpointNamesMatch (endpointName, excludedPrimaryPlayback))
+        {
+            setError ("PC Audio loopback blocked: resolved endpoint matches primary playback.");
+            return;
+        }
         if (superseded())
-            return; // Do not publish stale selection identity.
-        activeEndpointId = endpointId;
-        activeEndpointFriendlyName = endpointName;
+            return;
     }
 
     if (SUCCEEDED (hr) && endpoint == nullptr)
@@ -628,10 +649,19 @@ void PcAudioLoopbackCapture::captureOnce()
     const int frameBytes = juce::jmax (1, static_cast<int> (format->nBlockAlign));
     const double sourceRate = static_cast<double> (format->nSamplesPerSec);
     const double destinationRate = targetRate.load();
-    captureSampleRate.store (sourceRate);
-    discardRequested.store (true, std::memory_order_release);
-    running.store (true, std::memory_order_release);
-    setError ({});
+    {
+        const juce::ScopedLock lock (endpointLock);
+        if (! superseded())
+        {
+            activeEndpointId = resolvedId;
+            activeEndpointFriendlyName = resolvedName;
+            captureSampleRate.store (sourceRate);
+            discardRequested.store (true, std::memory_order_release);
+            endpointGeneration.publish (generation);
+            running.store (true, std::memory_order_release);
+            setError ({});
+        }
+    }
 
     juce::LagrangeInterpolator leftResampler;
     juce::LagrangeInterpolator rightResampler;
@@ -643,8 +673,28 @@ void PcAudioLoopbackCapture::captureOnce()
     const double speedRatio = sourceRate / destinationRate;
     const bool conversion = std::abs (sourceRate - destinationRate) >= 0.5;
 
+    // Follow the default console endpoint even if the previous endpoint
+    // continues to be valid. Use the existing worker and enumerator, once
+    // per 500 ms; no COM call or polling is added to the ASIO callback.
+    auto nextDefaultCheck = juce::Time::getMillisecondCounterHiRes();
     while (! superseded())
     {
+        const auto now = juce::Time::getMillisecondCounterHiRes();
+        if (requestedId.isEmpty() && now >= nextDefaultCheck)
+        {
+            nextDefaultCheck = now + 500.0;
+            ComPtr<IMMDevice> currentDefault;
+            const auto result = enumerator->GetDefaultAudioEndpoint (
+                eRender, eConsole, currentDefault.GetAddressOf());
+            if (FAILED (result) || currentDefault == nullptr
+                || getDeviceId (*currentDefault.Get()) != resolvedId)
+            {
+                // Retire this session, then re-resolve/revalidate on the
+                // worker. Never reopen a virtual cable or primary output.
+                endpointGeneration.advance();
+                break;
+            }
+        }
         const DWORD waitResult = WaitForSingleObject (eventHandle, 100);
         if (waitResult != WAIT_OBJECT_0 && waitResult != WAIT_TIMEOUT)
         {
@@ -662,7 +712,7 @@ void PcAudioLoopbackCapture::captureOnce()
             DWORD packetFlags = 0;
             UINT32 frames = 0;
             hr = capture->GetBuffer (&data, &frames, &packetFlags, nullptr, nullptr);
-            if (FAILED (hr))
+            if (FAILED (hr) || hr == AUDCLNT_S_BUFFER_EMPTY)
                 break;
 
             if ((packetFlags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0)
@@ -746,8 +796,14 @@ void PcAudioLoopbackCapture::captureOnce()
         }
     }
 
+    running.store (false, std::memory_order_release);
     client->Stop();
-    running.store (false);
+    {
+        const juce::ScopedLock lock (endpointLock);
+        // Clear actual identity; requested selection stays available for retry.
+        activeEndpointId.clear();
+        activeEndpointFriendlyName.clear();
+    }
     if (eventHandle != nullptr) CloseHandle (eventHandle);
     CoTaskMemFree (format);
 #endif

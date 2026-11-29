@@ -184,32 +184,20 @@ set(_loopback_start_anchor [=[
     pcLoopback.start();
 ]=])
 set(_loopback_start_replacement [=[
-    pcLoopback.prepare (sampleRate);
-    juce::String streamOutput;
+    juce::String primaryPlayback;
     {
         const juce::ScopedLock lock (statusLock);
-        streamOutput = currentOutputName;
+        primaryPlayback = currentOutputName;
+        pcAudioRoutingError.clear();
     }
-    if (PcAudioLoopbackCapture::endpointWouldConflict (
-            pcLoopback.requestedEndpointName(), streamOutput))
+    pcAudioLoopBlocked.store (false);
+    // Start the retry worker even when the current Windows default is unsafe
+    // or unavailable. The actual endpoint is validated on every worker open.
+    pcLoopback.prepare (sampleRate, 1200, primaryPlayback);
+    if (! pcLoopback.start())
     {
-        pcAudioLoopBlocked.store (true);
         const juce::ScopedLock lock (statusLock);
-        pcAudioRoutingError =
-            "PC Audio capture was blocked because it resolves to the active Stream/VB-CABLE endpoint.";
-    }
-    else
-    {
-        pcAudioLoopBlocked.store (false);
-        {
-            const juce::ScopedLock lock (statusLock);
-            pcAudioRoutingError.clear();
-        }
-        if (! pcLoopback.start())
-        {
-            const juce::ScopedLock lock (statusLock);
-            pcAudioRoutingError = pcLoopback.lastError();
-        }
+        pcAudioRoutingError = pcLoopback.lastError();
     }
 ]=])
 sc220_pc_endpoint_replace_once(_engine "safe PC loopback start"

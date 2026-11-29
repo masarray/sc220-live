@@ -41,14 +41,18 @@ def verify(path, commit):
         # known plugin packages; never distribute arbitrary build output.
         docs = {"BUILD-INFO.txt", "THIRD_PARTY_NOTICES.md", "HARDWARE-TEST.md", "analyze_sc220_trace.py"}
         licenses = {"Plugins/" + p + "-AGPL-3.0.txt" for p in PLUGINS[1:]}
+        provenance = {"Plugins/SIBLING-PROVENANCE.json"}
         for n in names:
-            if n in docs or n in licenses or n in exe:
+            if n in docs or n in licenses or n in provenance or n in exe:
                 continue
             if not any(n == "Plugins/" + p + ".vst3" or n.startswith("Plugins/" + p + ".vst3/") for p in PLUGINS):
                 raise ValueError("unexpected package member: " + n)
-        for n in sorted(docs | licenses):
+        for n in sorted(docs | licenses | provenance):
             if n not in names:
                 raise ValueError("missing " + n)
+        pinned = json.loads(z.read("Plugins/SIBLING-PROVENANCE.json"))
+        if pinned.get("schema") != 1 or [p.get("name") for p in pinned.get("plugins", [])] != list(PLUGINS[1:]) or any(not re.fullmatch(r"[0-9a-f]{64}", p.get("sha256", "")) for p in pinned["plugins"]):
+            raise ValueError("invalid sibling provenance")
         if ("SC220 commit: " + commit) not in z.read("BUILD-INFO.txt").decode("utf-8-sig").splitlines():
             raise ValueError("build provenance mismatch")
         if z.testzip() is not None:

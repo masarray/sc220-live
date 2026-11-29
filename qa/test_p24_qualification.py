@@ -1,5 +1,6 @@
 """Deterministic synthetic regression of P24 package/trace gates."""
 import csv
+import json
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,7 @@ class QualificationTests(unittest.TestCase):
                      "analyze_sc220_trace.py": b"# fixture"}
             files.update({"Plugins/"+p+".vst3/Contents/x86_64-win/"+p+".vst3": b"MZfixture" for p in PLUGINS})
             files.update({"Plugins/"+p+"-AGPL-3.0.txt": b"fixture" for p in PLUGINS[1:]})
+            files["Plugins/SIBLING-PROVENANCE.json"] = json.dumps({"schema": 1, "plugins": [{"name": p, "sha256": "a"*64} for p in PLUGINS[1:]]}).encode()
             def write(members):
                 with zipfile.ZipFile(path, "w") as z:
                     for n, data in members.items():
@@ -34,6 +36,9 @@ class QualificationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify(path, COMMIT)
             write({k:v for k,v in files.items() if "ArSonEQ.vst3" not in k})
+            with self.assertRaises(ValueError):
+                verify(path, COMMIT)
+            write({**files, "Plugins/SIBLING-PROVENANCE.json": b"{}"})
             with self.assertRaises(ValueError):
                 verify(path, COMMIT)
             write({k:v for k,v in files.items() if k != "Plugins/ArSonComp-AGPL-3.0.txt"})

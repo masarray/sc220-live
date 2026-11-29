@@ -105,6 +105,9 @@ require("endpointGeneration.matches (generation)" in pc
         and "nextDefaultCheck = now + 500.0" in pc
         and "getDeviceId (*currentDefault.Get()) != resolvedId" in pc,
         "Capture must follow actual default identity and gate stale session data")
-require("pcLoopback.prepare (sampleRate, 1200, primaryPlayback)" in source("cmake/GenerateSC220PcEndpointRouting.cmake")
+require("pcLoopback.prepare (sampleRate, 1200, primaryPlayback)" in source("cmake/SC220P3RoutingCore.cmake")
         and "endpointNamesMatch (endpointName, excludedPrimaryPlayback)" in pc,
         "Startup must retain recovery worker and validate primary output exclusion at open")
+
+require("captureEnabled.exchange" in pc and "if (! captureEnabled.load" in pc,
+        "OFF must park the worker without stopping the ASIO graph")

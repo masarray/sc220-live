@@ -201,6 +201,15 @@ bool PcAudioLoopbackCapture::start()
 #endif
 }
 
+void PcAudioLoopbackCapture::setCaptureEnabled (bool enabled) noexcept
+{
+    if (captureEnabled.exchange (enabled, std::memory_order_acq_rel) != enabled)
+    {
+        endpointGeneration.advance();
+        notify();
+    }
+}
+
 void PcAudioLoopbackCapture::stop()
 {
     readGate.close();
@@ -404,7 +413,8 @@ int PcAudioLoopbackCapture::read (juce::AudioBuffer<float>& destination,
         fifo.finishedRead (n1 + n2);
     };
     const auto generation = endpointGeneration.request();
-    if (! running.load (std::memory_order_acquire)
+    if (! captureEnabled.load (std::memory_order_acquire)
+        || ! running.load (std::memory_order_acquire)
         || ! endpointGeneration.matches (generation))
         return 0;
     // A published epoch is released only after the worker requests a FIFO
@@ -442,7 +452,8 @@ int PcAudioLoopbackCapture::read (juce::AudioBuffer<float>& destination,
     fifo.finishedRead (size1 + size2);
     // A switch may race the copy. Never deliver a block from a superseded
     // session to DSP once the new epoch is observed.
-    if (! endpointGeneration.matches (generation)
+    if (! captureEnabled.load (std::memory_order_acquire)
+        || ! endpointGeneration.matches (generation)
         || ! running.load (std::memory_order_acquire))
     {
         destination.clear (0, 0, numSamples);
@@ -510,6 +521,11 @@ void PcAudioLoopbackCapture::run()
     // All open/close/retry operations remain on this secondary thread.
     while (! threadShouldExit())
     {
+        if (! captureEnabled.load (std::memory_order_acquire))
+        {
+            wait (1000);
+            continue;
+        }
         const auto generation = endpointGeneration.request();
         captureOnce();
         running.store (false, std::memory_order_release);
@@ -520,7 +536,11 @@ void PcAudioLoopbackCapture::run()
         // Selection supersedes retry delay; a failed unchanged endpoint backs off.
         if (! threadShouldExit()
             && endpointGeneration.request() == generation)
+        {
+            // A reopened session must never reuse an old readable epoch.
+            endpointGeneration.advance();
             wait (1000); // bounded retry cadence, never in the ASIO callback
+        }
     }
 #endif
 }
@@ -560,6 +580,7 @@ void PcAudioLoopbackCapture::captureOnce()
     const auto superseded = [this, generation] () noexcept
     {
         return threadShouldExit()
+            || ! captureEnabled.load (std::memory_order_acquire)
             || endpointGeneration.request() != generation;
     };
 

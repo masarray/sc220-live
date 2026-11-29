@@ -29,7 +29,7 @@ endfunction()
 # when the selector looked empty, which can recapture Stream when GO LIVE opens.
 p3r_once(_engine "PC capture defaults off"
     "    programmeAnalyzer.setEnabled (true);\n"
-    "    programmeAnalyzer.setEnabled (true);\n    pcAudioEnabled.store (false);\n")
+    "    programmeAnalyzer.setEnabled (true);\n    setPcAudioEnabled (false);\n")
 
 set(_monitor [=[
 juce::String LiveAudioEngine::selectMonitorOutputDevice (const juce::String& name)
@@ -55,8 +55,7 @@ juce::String LiveAudioEngine::selectMonitorOutputDevice (const juce::String& nam
     if (pcAudioEnabled.load()
         && pcEndpointConflictsWithMonitor (pcLoopback.selectedEndpointName(), requested))
     {
-        pcLoopback.stop();
-        pcAudioEnabled.store (false);
+        setPcAudioEnabled (false);
         pcAudioLoopBlocked.store (true);
         disabledPc = true;
         const juce::ScopedLock lock (statusLock);
@@ -114,8 +113,7 @@ juce::String LiveAudioEngine::selectPcAudioEndpoint (const juce::String& name)
     if (requested.isEmpty()
         || requested.equalsIgnoreCase (PcAudioLoopbackCapture::systemDefaultLabel))
     {
-        pcLoopback.stop();
-        pcAudioEnabled.store (false);
+        setPcAudioEnabled (false);
         pcAudioLoopBlocked.store (false);
         monitorOutput.flush();
         const juce::ScopedLock lock (statusLock);
@@ -133,8 +131,7 @@ juce::String LiveAudioEngine::selectPcAudioEndpoint (const juce::String& name)
     if (PcAudioLoopbackCapture::isUnsafeVirtualEndpoint (requested)
         || PcAudioLoopbackCapture::endpointWouldConflict (requested, streamOutput))
     {
-        pcLoopback.stop();
-        pcAudioEnabled.store (false);
+        setPcAudioEnabled (false);
         pcAudioLoopBlocked.store (true);
         const juce::String message =
             "PC Audio capture is OFF because the selected source overlaps Stream Output.";
@@ -145,8 +142,7 @@ juce::String LiveAudioEngine::selectPcAudioEndpoint (const juce::String& name)
 
     if (pcEndpointConflictsWithMonitor (requested, monitorDevice))
     {
-        pcLoopback.stop();
-        pcAudioEnabled.store (false);
+        setPcAudioEnabled (false);
         pcAudioLoopBlocked.store (true);
         const juce::String message =
             "PC Audio capture is OFF because Source equals Monitor Output. This prevents direct-plus-DSP doubling/echo.";
@@ -155,43 +151,24 @@ juce::String LiveAudioEngine::selectPcAudioEndpoint (const juce::String& name)
         return message;
     }
 
-    if (pcAudioEnabled.load() && pcLoopback.isRunning()
-        && PcAudioLoopbackCapture::endpointNamesMatch (
-            pcLoopback.selectedEndpointName(), requested))
-        return {};
-
-    const double rate = currentSampleRate.load();
-    pcLoopback.stop();
-    monitorOutput.flush();
-    auto error = pcLoopback.selectEndpoint (requested);
+    // Resolve the requested endpoint before changing enable state. The
+    // capture worker owns session replacement; no driver join or FIFO reset.
+    const auto error = pcLoopback.selectEndpoint (requested);
     if (error.isNotEmpty())
     {
-        pcAudioEnabled.store (false);
-        pcAudioLoopBlocked.store (true);
         const juce::ScopedLock lock (statusLock);
         pcAudioRoutingError = error;
         return error;
     }
 
-    pcAudioEnabled.store (true);
+    setPcAudioEnabled (true);
+    monitorOutput.flush();
     pcAudioLoopBlocked.store (false);
     {
         const juce::ScopedLock lock (statusLock);
         pcAudioRoutingError.clear();
     }
 
-    if (rate > 0.0)
-    {
-        pcLoopback.prepare (rate);
-        if (! pcLoopback.start())
-        {
-            error = pcLoopback.lastError();
-            pcAudioEnabled.store (false);
-            pcAudioLoopBlocked.store (true);
-            const juce::ScopedLock lock (statusLock);
-            pcAudioRoutingError = error;
-        }
-    }
     loudnessResetRequested.store (true, std::memory_order_release);
     return error;
 }
@@ -236,8 +213,7 @@ set(_new_guard [=[
         && PcAudioLoopbackCapture::endpointWouldConflict (
             pcLoopback.selectedEndpointName(), outputName->trim()))
     {
-        pcLoopback.stop();
-        pcAudioEnabled.store (false);
+        setPcAudioEnabled (false);
         pcAudioLoopBlocked.store (true);
         const juce::ScopedLock lock (statusLock);
         pcAudioRoutingError =
@@ -248,36 +224,21 @@ p3r_once(_engine "Stream selection disables a stale capture"
     "${_old_guard}" "${_new_guard}")
 
 set(_start [=[
-    pcLoopback.prepare (sampleRate);
-    if (pcAudioEnabled.load())
+    // Always prepare the secondary worker on ASIO lifecycle, but leave it
+    // parked while PC Audio is OFF. Explicit selection wakes it asynchronously.
+    juce::String primaryPlayback;
     {
-        juce::String streamOutput;
-        {
-            const juce::ScopedLock lock (statusLock);
-            streamOutput = currentOutputName;
-        }
-        const auto monitorDevice = monitorOutput.getStatus().deviceName;
-        const auto source = pcLoopback.requestedEndpointName();
-        if (PcAudioLoopbackCapture::isUnsafeVirtualEndpoint (source)
-            || PcAudioLoopbackCapture::endpointWouldConflict (source, streamOutput)
-            || pcEndpointConflictsWithMonitor (source, monitorDevice))
-        {
-            pcAudioEnabled.store (false);
-            pcAudioLoopBlocked.store (true);
-            const juce::ScopedLock lock (statusLock);
-            pcAudioRoutingError = "Saved PC Audio source is OFF because it conflicts with Stream or Monitor.";
-        }
-        else if (! pcLoopback.start())
-        {
-            pcAudioEnabled.store (false);
-            pcAudioLoopBlocked.store (true);
-            const juce::ScopedLock lock (statusLock);
-            pcAudioRoutingError = pcLoopback.lastError();
-        }
+        const juce::ScopedLock lock (statusLock);
+        primaryPlayback = currentOutputName;
+        pcAudioRoutingError.clear();
     }
-    else
+    pcLoopback.prepare (sampleRate, 1200, primaryPlayback);
+    pcLoopback.setCaptureEnabled (pcAudioEnabled.load());
+    pcAudioLoopBlocked.store (false);
+    if (! pcLoopback.start())
     {
-        pcAudioLoopBlocked.store (false);
+        const juce::ScopedLock lock (statusLock);
+        pcAudioRoutingError = pcLoopback.lastError();
     }
 ]=])
 p3r_range(_engine "audio start respects PC Audio OFF"
@@ -390,7 +351,7 @@ set(_state_new [=[
 p3r_once(_ui "truthful PC AUDIO OFF state" "${_state_old}" "${_state_new}")
 
 foreach(_required IN ITEMS
-        "pcAudioEnabled.store (false)"
+        "setPcAudioEnabled (false)"
         "PC AUDIO OFF"
         "PC Audio switched OFF"
         "direct-plus-DSP doubling/echo")

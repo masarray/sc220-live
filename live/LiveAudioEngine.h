@@ -165,7 +165,11 @@ public:
     void setOutputTrimBypassed (bool value) noexcept;
     bool isOutputTrimBypassed() const noexcept { return outputTrimBypassed.load(); }
 
-    void setPcAudioEnabled (bool value) noexcept { pcAudioEnabled.store (value); }
+    void setPcAudioEnabled (bool value) noexcept
+    {
+        pcAudioEnabled.store (value, std::memory_order_release);
+        pcLoopback.setCaptureEnabled (value);
+    }
     bool isPcAudioEnabled() const noexcept { return pcAudioEnabled.load(); }
     void setPcAudioGainDb (float value) noexcept;
     float getPcAudioGainDb() const noexcept { return pcAudioGainDb.load(); }

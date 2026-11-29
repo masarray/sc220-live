@@ -35,6 +35,7 @@ public:
                   juce::String excludedPrimaryPlayback = {});
     bool start();
     void stop();
+    void setCaptureEnabled (bool enabled) noexcept;
 
     static std::vector<EndpointInfo> availableEndpoints();
     static bool endpointNamesMatch (const juce::String& first,
@@ -77,6 +78,7 @@ private:
     // Selection is a control-to-worker mailbox. The generation makes an
     // obsolete COM session retire itself without stopping the ASIO graph.
     CaptureSessionEpoch endpointGeneration;
+    std::atomic<bool> captureEnabled { false };
     juce::String excludedPrimaryPlayback; // Set before worker start, immutable during session.
     juce::AudioBuffer<float> ringBuffer;
     juce::AbstractFifo fifo { 1 };

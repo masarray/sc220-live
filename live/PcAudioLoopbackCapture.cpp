@@ -180,6 +180,7 @@ void PcAudioLoopbackCapture::prepare (double targetSampleRate, int fifoDurationM
     overflowCount.store (0);
     discardRequested.store (false, std::memory_order_release);
     capturePrimed.store (false, std::memory_order_release);
+    consumerBlockFrames.store (0, std::memory_order_relaxed);
     driftResetRequested.store (false, std::memory_order_release);
     currentDriftPpm.store (0.0, std::memory_order_relaxed);
     preparedForCapture = true;
@@ -431,6 +432,7 @@ int PcAudioLoopbackCapture::read (juce::AudioBuffer<float>& destination,
     }
     const double rate = targetRate.load (std::memory_order_relaxed);
     const int highWater = juce::jmax (numSamples * 3, juce::roundToInt (rate * 0.120));
+    consumerBlockFrames.store (numSamples, std::memory_order_relaxed);
     const int target = juce::jmax (numSamples, juce::roundToInt (rate * 0.050));
     const int ready = fifo.getNumReady();
     if (ready > highWater)
@@ -715,7 +717,7 @@ void PcAudioLoopbackCapture::captureOnce()
     const double baseRatio = sourceRate / destinationRate;
     AdaptiveClockController driftController;
     // Equal nominal sample rates still require asynchronous conversion.
-    const int driftTarget = juce::jmax (1, juce::roundToInt (destinationRate * 0.050));
+    const int nominalDriftTarget = juce::jmax (1, juce::roundToInt (destinationRate * 0.050));
 
     // Follow the default console endpoint even if the previous endpoint
     // continues to be valid. Use the existing worker and enumerator, once
@@ -796,6 +798,8 @@ void PcAudioLoopbackCapture::captureOnce()
             pending = offset + static_cast<int> (frames);
             if (driftResetRequested.exchange (false, std::memory_order_acq_rel))
                 driftController.reset();
+            const int driftTarget = juce::jmax (nominalDriftTarget,
+                consumerBlockFrames.load (std::memory_order_relaxed));
             const auto correction = driftController.update (
                 juce::Time::getMillisecondCounterHiRes(), fifo.getNumReady(), driftTarget,
                 capturePrimed.load (std::memory_order_acquire)

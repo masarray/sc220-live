@@ -124,3 +124,10 @@ require("AdaptiveClockController driftController" in pc and "baseRatio * (1.0 + 
         "P21 capture must correct independent clocks even at equal nominal rate")
 require("AdaptiveClockController driftController" in monitor and "framesToWrite, staged, 0" in monitor,
         "P21 render must use bounded adaptive interpolation")
+
+require("totalQueued = ready + juce::roundToInt (padding * baseRatio)" in monitor
+        and "paddingLimit > padding ? paddingLimit - padding : 0" in monitor
+        and "primed.exchange (false" in monitor,
+        "P21 render controls combined software/endpoint occupancy and re-primes once per starvation")
+require("consumerBlockFrames.store (numSamples" in pc and "consumerBlockFrames.load" in pc,
+        "P21 capture controller must follow the actual consumer block target")

@@ -8,6 +8,8 @@
 #include <thread>
 #include <juce_core/juce_core.h>
 #include <iostream>
+#include <vector>
+#include <juce_audio_basics/juce_audio_basics.h>
 
 int main()
 {
@@ -47,6 +49,49 @@ int main()
                  && slew.update (100, 5000, 2400, true) <= 20.00001
                  && slew.update (1000, 5000, 2400, true) == 0.0,
                  "P21 bounded slew and long gap reset");
+    // Actual JUCE interpolator (not a queue model): continuous input must
+    // produce the same samples when split into irregular output blocks.
+    // Stereo correlation and consumed-input accounting are checked.
+    for (double sourceRate : { 44100.0, 48000.0, 96000.0 })
+        for (double outputRate : { 44100.0, 48000.0, 96000.0 })
+            for (double ppm : { -1500.0, 0.0, 1500.0 })
+            {
+                const double ratio = sourceRate / outputRate * (1.0 + ppm * 1.0e-6);
+                constexpr int count = 8192;
+                const int inputCount = static_cast<int> (std::ceil (count * ratio)) + 32;
+                std::vector<float> input (inputCount), right (inputCount);
+                std::vector<float> reference (count), split (count), splitRight (count);
+                for (int i = 0; i < inputCount; ++i)
+                {
+                    input[i] = static_cast<float> (0.4 * std::sin (i * 0.07));
+                    right[i] = -0.5f * input[i];
+                }
+                juce::LagrangeInterpolator whole, left, stereo;
+                const int wholeUsed = whole.process (ratio, input.data(), reference.data(),
+                    count, inputCount, 0);
+                int position = 0, used = 0;
+                bool valid = true;
+                constexpr int blocks[] = { 1, 17, 64, 128, 256, 511 };
+                for (int i = 0; position < count; ++i)
+                {
+                    const int frames = std::min (blocks[i % 6], count - position);
+                    const int available = std::min (inputCount - used,
+                        static_cast<int> (std::ceil (frames * ratio)) + 12);
+                    const int l = left.process (ratio, input.data() + used,
+                        split.data() + position, frames, available, 0);
+                    const int r = stereo.process (ratio, right.data() + used,
+                        splitRight.data() + position, frames, available, 0);
+                    if (l != r || l < 0 || l > available) { valid = false; break; }
+                    used += l;
+                    position += frames;
+                }
+                valid = valid && used == wholeUsed && position == count;
+                for (int i = 0; valid && i < count; ++i)
+                    valid = std::isfinite (split[i]) && std::isfinite (splitRight[i])
+                        && std::abs (split[i] - reference[i]) < 1.0e-6f
+                        && std::abs (splitRight[i] + 0.5f * split[i]) < 1.0e-6f;
+                ok &= check (valid, "P21 multirate bounded stereo SRC block continuity");
+            }
     // Exact publication primitive, with forced old-reader overlap.
     askp::live::RealtimeSlotPublication<int> published;
     int oldValue = 11, newValue = 22;

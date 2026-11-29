@@ -556,6 +556,14 @@ struct MonitorOutputClient::Impl : public juce::Thread
         audioClient = std::move (nextClient);
         renderClient = std::move (nextRender);
         endpointBufferFrameCount = nextBufferFrames;
+        REFERENCE_TIME defaultPeriod = 100000; // 10 ms fallback if query fails.
+        REFERENCE_TIME minimumPeriod = 0;
+        if (FAILED (audioClient->GetDevicePeriod (&defaultPeriod, &minimumPeriod)))
+            defaultPeriod = 100000;
+        renderPaddingTarget = static_cast<UINT32> (juce::jlimit (
+            1, static_cast<int> (nextBufferFrames),
+            juce::roundToInt (nativeRate * juce::jmax (0.020,
+                2.0 * static_cast<double> (defaultPeriod) / 10000000.0))));
         outputRate.store (nativeRate, std::memory_order_release);
         outputBlockSize.store (static_cast<int> (nextBufferFrames),
                                std::memory_order_release);
@@ -710,7 +718,14 @@ struct MonitorOutputClient::Impl : public juce::Thread
                                      std::memory_order_relaxed);
 
         int ready = fifo.getNumReady();
-        const int primeTarget = juce::jmax (1, primeTargetSamples.load());
+        const double sourceSampleRate = juce::jmax (1.0, sourceRate.load());
+        const double monitorSampleRate = juce::jmax (1.0, outputRate.load());
+        const double baseRatio = sourceSampleRate / monitorSampleRate;
+        // Control total queued programme, not merely its location in the
+        // software FIFO. Padding is in endpoint frames; convert to source.
+        const int primeTarget = juce::jmax (primeTargetSamples.load(),
+            juce::roundToInt (renderPaddingTarget * baseRatio) + sourceBlockSize.load()
+                + interpolationGuardSamples);
         // Audience output follows a different clock and can fall behind during
         // Windows scheduling stalls. Only the WASAPI worker (FIFO consumer)
         // may skip STALE frames; never burden or stop the ASIO producer.
@@ -732,19 +747,28 @@ struct MonitorOutputClient::Impl : public juce::Thread
                 ready = fifo.getNumReady();
             }
         }
-        if (! endpointStarted && ready < primeTarget)
+        // One starvation event per episode. Leave the native stream open
+        // and let it play silence while the secondary FIFO re-primes.
+        if (endpointStarted && padding == 0
+            && primed.exchange (false, std::memory_order_acq_rel))
+        {
+            leftInterpolator.reset();
+            rightInterpolator.reset();
+            driftController.reset();
+            currentDriftCorrectionPpm.store (0.0, std::memory_order_relaxed);
+            underflowCount.fetch_add (1, std::memory_order_relaxed);
+        }
+        const bool isPrimed = primed.load (std::memory_order_acquire);
+        if (! isPrimed && ready < primeTarget)
             return;
 
-        const UINT32 availableFrames = endpointBufferFrameCount > padding
-            ? endpointBufferFrameCount - padding : 0;
+        const UINT32 paddingLimit = juce::jmin (endpointBufferFrameCount, renderPaddingTarget);
+        const UINT32 availableFrames = paddingLimit > padding ? paddingLimit - padding : 0;
+        const int totalQueued = ready + juce::roundToInt (padding * baseRatio);
+        const double correctionPpm = driftController.update (
+            juce::Time::getMillisecondCounterHiRes(), totalQueued, primeTarget, isPrimed);
         if (availableFrames == 0)
             return;
-
-        const double sourceSampleRate = juce::jmax (1.0, sourceRate.load());
-        const double monitorSampleRate = juce::jmax (1.0, outputRate.load());
-        const double baseRatio = sourceSampleRate / monitorSampleRate;
-        const double correctionPpm = driftController.update (
-            juce::Time::getMillisecondCounterHiRes(), ready, primeTarget, endpointStarted);
         const double adaptiveRatio = baseRatio * (1.0 + correctionPpm * 1.0e-6);
         currentDriftCorrectionPpm.store (correctionPpm, std::memory_order_relaxed);
         rateConversionActive.store (
@@ -762,15 +786,7 @@ struct MonitorOutputClient::Impl : public juce::Thread
             static_cast<int> (availableFrames),
             juce::jmin (outputFromInput, resampleScratchCapacity));
         if (framesToWrite <= 0)
-        {
-            if (endpointStarted && padding == 0)
-            {
-                driftController.reset();
-                currentDriftCorrectionPpm.store (0.0, std::memory_order_relaxed);
-                underflowCount.fetch_add (1, std::memory_order_relaxed);
-            }
             return;
-        }
 
         const int requiredInput = juce::jmin (
             resampleScratchCapacity,
@@ -856,8 +872,8 @@ struct MonitorOutputClient::Impl : public juce::Thread
             }
             endpointStarted = true;
             endpointStartedFlag.store (true, std::memory_order_release);
-            primed.store (true, std::memory_order_release);
         }
+        primed.store (true, std::memory_order_release);
     }
 
     SRWLOCK playbackLock = SRWLOCK_INIT;
@@ -876,6 +892,7 @@ struct MonitorOutputClient::Impl : public juce::Thread
     bool reconnectPending = false;
     double lastReconnectAttemptMs = 0.0;
     UINT32 endpointBufferFrameCount = 0;
+    UINT32 renderPaddingTarget = 0;
     int outputChannels = 0;
     int outputBlockAlign = 0;
     int outputBitsPerSample = 0;

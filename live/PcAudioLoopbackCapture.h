@@ -80,6 +80,7 @@ private:
     std::atomic<bool> capturePrimed { false };
     std::atomic<bool> driftResetRequested { false };
     std::atomic<double> currentDriftPpm { 0.0 };
+    std::atomic<int> consumerBlockFrames { 0 };
     // Selection is a control-to-worker mailbox. The generation makes an
     // obsolete COM session retire itself without stopping the ASIO graph.
     CaptureSessionEpoch endpointGeneration;

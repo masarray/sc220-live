@@ -30,6 +30,9 @@ add_executable(SC220RealtimeTelemetryAudit qa/RealtimeTelemetryAudit.cpp)
 target_include_directories(SC220RealtimeTelemetryAudit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(SC220RealtimeTelemetryAudit PRIVATE Threads::Threads)
 add_test(NAME SC220RealtimeTelemetryAudit COMMAND SC220RealtimeTelemetryAudit)
+add_executable(SC220HardwareTraceAudit qa/HardwareTraceAudit.cpp)
+target_include_directories(SC220HardwareTraceAudit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME SC220HardwareTraceAudit COMMAND SC220HardwareTraceAudit)
 
 add_executable(SC220ProgrammeAnalyzerAudit qa/ProgrammeAnalyzerAudit.cpp)
 target_include_directories(SC220ProgrammeAnalyzerAudit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/live")
@@ -152,6 +155,8 @@ target_include_directories(SC220Live PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/live"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sonkupik-sphere-v0.10.4")
 
+set(SC220_BUILD_COMMIT "unknown-local-build" CACHE STRING "Immutable source commit for diagnostics")
+target_compile_definitions(SC220Live PRIVATE SC220_BUILD_COMMIT="${SC220_BUILD_COMMIT}")
 target_compile_definitions(SC220Live PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0

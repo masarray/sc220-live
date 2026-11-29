@@ -11,6 +11,7 @@
 #include "ProgrammeTelemetryTransport.h"
 #include "CallbackDeadlineProfile.h"
 #include "FxSessionState.h"
+#include "HardwareQualificationTrace.h"
 #include <functional>
 #include "AsioRecoveryPolicy.h"
 #include <juce_events/juce_events.h>
@@ -273,6 +274,12 @@ public:
     SmoothDownwardExpander& getExpander() noexcept { return expander; }
 
     Status getStatus() const;
+    bool startQualificationTrace();
+    void stopQualificationTrace();
+    bool isQualificationTraceActive() const noexcept { return qualificationTrace.active(); }
+    bool hasQualificationTrace() const noexcept { return qualificationTrace.hasData(); }
+    bool saveQualificationTrace (const juce::File& destination);
+    void discardQualificationTrace() noexcept { qualificationTrace.discard(); }
     std::unique_ptr<juce::XmlElement> createDeviceState() const;
 
     void setVisualTapEnabled (bool enabled) noexcept
@@ -396,6 +403,9 @@ private:
     // Declared after its DSP state: transport joins before that state is destroyed.
     ProgrammeTelemetryTransport programmeTelemetry;
     CallbackDeadlineProfile callbackProfile;
+    std::atomic<std::uint64_t> qualificationDeviceEpoch { 0 };
+    HardwareQualificationTrace qualificationTrace; // message thread only
+    void sampleQualificationTrace();
 
     // ASIO watchdog observes callback lifetime; individual slots own their
     // publication and retirement. There is no mixer-wide plugin swap mute.

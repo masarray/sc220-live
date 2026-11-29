@@ -88,6 +88,8 @@ private:
     std::array<juce::Rectangle<int>, 2> channelRackAreas;
     std::array<std::array<std::unique_ptr<juce::DocumentWindow>, 3>, 2> channelInsertEditors;
     std::unique_ptr<juce::FileChooser> channelInsertChooser;
+    std::unique_ptr<juce::FileChooser> qualificationChooser;
+    void exportQualificationTrace();
 
     juce::ComboBox presetBox;
     juce::ComboBox outputBox;

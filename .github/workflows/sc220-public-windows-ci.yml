@@ -1,12 +1,14 @@
 name: SC220 Public Windows ASIO VST3 Build
 on:
   push:
-    branches: [main, feature/original-ui-studio-one-fx-racks, feature/p23-session-persistence]
+    branches: [main, feature/original-ui-studio-one-fx-racks, feature/p23-session-persistence, feature/p24-product-qualification]
     paths:
       - 'live/**'
       - 'cmake/**'
       - 'qa/**'
       - 'assets/**'
+      - 'scripts/verify_sc220_preview.py'
+      - 'docs/P24_HARDWARE_ACCEPTANCE.md'
       - 'CMakeLists.txt'
       - '.github/workflows/sc220-public-windows-ci.yml'
   pull_request:
@@ -40,12 +42,12 @@ jobs:
       - name: Configure Windows x64 (public source, no secrets)
         shell: pwsh
         run: |
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DSC220_BUILD_COMMIT=${{ github.sha }}"
           if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
       - name: Compile SC220 Live and independent QA
         shell: pwsh
         run: |
-          cmake --build build --config Release --target SC220Live SC220LoudnessAudit SC220ProgrammeAnalyzerAudit SC220PleasantPresenceAudit SC220BundledVstSmoke SC220BroadcastIsolationAudit SC220RealtimeTelemetryAudit --parallel 3
+          cmake --build build --config Release --target SC220Live SC220LoudnessAudit SC220ProgrammeAnalyzerAudit SC220PleasantPresenceAudit SC220BundledVstSmoke SC220BroadcastIsolationAudit SC220RealtimeTelemetryAudit SC220HardwareTraceAudit --parallel 3
           if ($LASTEXITCODE -ne 0) { throw "Windows Release compilation failed" }
       - name: Run CTest
         shell: pwsh
@@ -130,11 +132,21 @@ jobs:
           "P16 pinned sibling VST3 binaries SHA256 verified; EQ/Comp/Verb host smoke PASS" |
             Add-Content "sc220-staged/BUILD-INFO.txt"
           Compress-Archive -Path "sc220-staged/*" -DestinationPath "SC220-Live-Windows-x64-VST3-bundled-preview.zip" -CompressionLevel Optimal -Force
+      - name: Verify final preview package and immutable receipt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item "docs/P24_HARDWARE_ACCEPTANCE.md" "sc220-staged/HARDWARE-TEST.md" -Force
+          Compress-Archive -Path "sc220-staged/*" -DestinationPath "SC220-Live-Windows-x64-VST3-bundled-preview.zip" -CompressionLevel Optimal -Force
+          python scripts/verify_sc220_preview.py "SC220-Live-Windows-x64-VST3-bundled-preview.zip" --commit "${{ github.sha }}" --receipt "SC220-preview-receipt.json"
+          if ($LASTEXITCODE -ne 0) { throw 'P24 final ZIP integrity gate failed' }
       - name: Upload Windows test build (7 days)
         uses: actions/upload-artifact@v4
         with:
           name: SC220-Live-Windows-x64-ASIO-VST3-public-preview
-          path: SC220-Live-Windows-x64-VST3-bundled-preview.zip
+          path: |
+            SC220-Live-Windows-x64-VST3-bundled-preview.zip
+            SC220-preview-receipt.json
           retention-days: 7
           if-no-files-found: error
       - name: Publish public hardware-test ZIP (PR #14, never stable)

@@ -181,6 +181,8 @@ bool LiveAudioEngine::beginAsioSettings()
 {
     if (asioRecoveryBusy || asioSettingsOpen) return false;
     asioSettingsOpen = true;
+    const auto before = deviceManager.createStateXml();
+    asioSettingsBeforeXml = before != nullptr ? before->toString() : juce::String();
     {
         const juce::ScopedLock lock (statusLock);
         expectedAsioDriver.clear();
@@ -193,10 +195,21 @@ void LiveAudioEngine::endAsioSettings()
 {
     if (! asioSettingsOpen) return;
     asioSettingsOpen = false;
-    adoptAsioTarget();
-    asioRouteAllowed.store (true, std::memory_order_release);
+    const auto after = deviceManager.createStateXml();
+    const auto afterXml = after != nullptr ? after->toString() : juce::String();
+    if (afterXml != asioSettingsBeforeXml || asioTarget == nullptr)
+        adoptAsioTarget(); // Explicit successful change or OFF.
+    else
+        setAsioTarget (std::make_unique<juce::XmlElement> (*asioTarget));
+    asioSettingsBeforeXml.clear();
+    // A settings visit without a new choice must not silently abandon the
+    // disconnected ASIO target or unmute an unintended fallback device.
+    asioRouteAllowed.store (asioTarget == nullptr
+        || isAsioTargetDevice (deviceManager.getCurrentAudioDevice()),
+        std::memory_order_release);
     asioRecovery.reset (juce::Time::getMillisecondCounterHiRes(), completedAudioCallbacks.load());
-    asioRecoveryPending.store (false);
+    asioRecoveryPending.store (asioTarget != nullptr
+        && ! isAsioTargetDevice (deviceManager.getCurrentAudioDevice()));
     asioCallbackBusy.store (false);
 }
 
@@ -226,7 +239,9 @@ void LiveAudioEngine::timerCallback()
     asioCallbackBusy.store (action == AsioRecoveryPolicy::Action::callbackBusy);
     if (action == AsioRecoveryPolicy::Action::none)
     {
-        if (ready) asioRecoveryPending.store (false);
+        // An open driver is not proof of recovery; require a completed callback.
+        if (asioRecovery.observedProgress()) asioRecoveryPending.store (false);
+        else if (! ready) asioRecoveryPending.store (true);
         return;
     }
     asioRecoveryPending.store (true);

@@ -298,6 +298,8 @@ private:
     AsioRecoveryPolicy asioRecovery;
     std::unique_ptr<juce::XmlElement> asioTarget;
     bool asioSettingsOpen = false, asioRecoveryBusy = false;
+    juce::String asioSettingsBeforeXml;
+    static_assert (std::atomic<std::uint32_t>::is_always_lock_free);
     std::atomic<std::uint32_t> completedAudioCallbacks { 0 };
     std::atomic<int> asioRecoveryAttempts { 0 };
     std::atomic<bool> asioRecoveryPending { false }, asioCallbackBusy { false };

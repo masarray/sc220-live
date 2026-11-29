@@ -10,3 +10,6 @@ Baseline 708c44428f7c9ec88a0588a8c2d242f2f92f614d, P18 software PASS.
 
 ## Acceptance and limitations
 Existing Windows source/effective generator, MSVC, CTest and sibling smoke; production watchdog policy tests in existing isolation audit. Physical: missing saved ASIO, unplug/replug while streaming, repeated failure, manual restart, explicit switch/OFF, settings, exit, verify no wrong route or added steady-state buffering. Native close/open on message thread can block if driver hangs; in-process recovery is not guaranteed for a permanently hung driver. Callback-in-flight check is defensive observation, not atomic cancellation of native driver callbacks. True process isolation requires separate architecture. No stable merge/release or hardware claim.
+
+## Closing hardening
+A visit to Audio Setup without a changed explicit JUCE state retains the desired ASIO route, even if no device is currently available. A successful explicit device change or explicit OFF may replace/cancel it. Recovery telemetry clears only after a fresh completed callback, not merely an open device. This does not claim that the driver is cancellable or that an automatic backend change while the settings dialog is open is impossible. Local watchdog testing uses the exact header and virtual timestamps, not actual ASIO hardware.

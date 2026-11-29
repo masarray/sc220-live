@@ -31,7 +31,9 @@ int main()
     ok &= check (recovery.tick (7500, 2, false, false) == Action::none, "Reopen grace");
     ok &= check (recovery.tick (10000, 2, false, false) == Action::reopen, "Retry missing device");
     recovery.attempted (10500, 2);
-    ok &= check (recovery.tick (11000, 3, true, false) == Action::none, "Recovered callback");
+    ok &= check (! recovery.observedProgress(), "Reopen alone is not callback recovery");
+    ok &= check (recovery.tick (11000, 3, true, false) == Action::none
+                 && recovery.observedProgress(), "Recovered callback");
     ok &= check (recovery.tick (11500, 4, true, false) == Action::none, "No unnecessary restart");
     recovery.requestNow (11500);
     ok &= check (recovery.tick (11500, 4, true, true) == Action::callbackBusy, "Manual restart defers active callback");

@@ -86,17 +86,10 @@ public:
             cachedBlockSamples = samples;
             calibratedCoefficient = std::exp (
                 -static_cast<double> (samples) / (sampleRate * calibratedSmoothingSeconds));
-            for (std::size_t band = 0; band < bandCount; ++band)
-            {
-                const double position = static_cast<double> (band)
-                                      / static_cast<double> (bandCount - 1);
-                const double fastAttackSeconds = 0.012 - 0.006 * position;
-                const double fastReleaseSeconds = 0.110 - 0.055 * position;
-                attackCoefficients[band] = std::exp (
-                    -static_cast<double> (samples) / (sampleRate * fastAttackSeconds));
-                releaseCoefficients[band] = std::exp (
-                    -static_cast<double> (samples) / (sampleRate * fastReleaseSeconds));
-            }
+            // A size change invalidates both directions; fill lazily so a
+            // variable-size callback never evaluates more exp() than before.
+            attackCoefficients.fill (-1.0);
+            releaseCoefficients.fill (-1.0);
         }
 
         const double inverseSamples = 1.0 / static_cast<double> (samples);
@@ -120,8 +113,19 @@ public:
             states[0][band] = leftState;
             states[1][band] = rightState;
             const double blockPower = energy * inverseSamples;
-            const double fastCoefficient = blockPower > fastPower[band]
+            const bool attacking = blockPower > fastPower[band];
+            auto& fastCoefficient = attacking
                 ? attackCoefficients[band] : releaseCoefficients[band];
+            if (fastCoefficient < 0.0)
+            {
+                const double position = static_cast<double> (band)
+                                      / static_cast<double> (bandCount - 1);
+                const double fastAttackSeconds = 0.012 - 0.006 * position;
+                const double fastReleaseSeconds = 0.110 - 0.055 * position;
+                const double fastSeconds = attacking ? fastAttackSeconds : fastReleaseSeconds;
+                fastCoefficient = std::exp (
+                    -static_cast<double> (samples) / (sampleRate * fastSeconds));
+            }
 
             if (! powerInitialised)
             {

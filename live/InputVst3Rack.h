@@ -49,6 +49,7 @@ private:
     juce::AudioBuffer<float> delayAlignedDry;
     int dryDelayPosition = 0;
     int dryDelaySamples = 0;
+    int wetWarmupRemaining = 0; // Audio-owned; initialized while stopped.
     bool prepared = false;
     bool listening = false; // Stopped-stream/control lifecycle only.
     static_assert (std::atomic<int>::is_always_lock_free);

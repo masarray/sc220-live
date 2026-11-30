@@ -83,6 +83,7 @@ void InputVst3Rack::allocateDryAlignment (double sampleRate, int maximumBlockSiz
     delayAlignedDry.setSize (2, maximumAcceptedPluginLatency + 1, false, true, false);
     delayAlignedDry.clear();
     dryDelayPosition = 0;
+    wetWarmupRemaining = 0;
     bypassMix.reset (sampleRate, 0.012);
     bypassMix.setCurrentAndTargetValue (isBypassed() || ! validLatency (initialLatency) ? 1.0f : 0.0f);
     if (instance != nullptr)
@@ -179,22 +180,29 @@ void InputVst3Rack::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         originalDry.copyFrom (channel, 0, buffer, channel, 0, samples);
 
     const int before = reportedLatency.load (std::memory_order_acquire);
+    midi.clear();
     if (validLatency (before))
-    {
-        midi.clear();
         instance->processBlock (buffer, midi);
-    }
     const int after = reportedLatency.load (std::memory_order_acquire);
     const bool rejected = ! validLatency (after);
     const int nextDelay = rejected ? 0 : after;
-    const bool recovering = latencyRejected.exchange (rejected, std::memory_order_relaxed);
-    // If the plugin reports a new latency, avoid mixing unmatched paths on
-    // this block. Use aligned dry, then resume wet with the existing ramp.
-    // A vendor's own restart may interrupt its audio; no seamless claim.
-    if (before != after || nextDelay != dryDelaySamples || rejected || recovering)
+    const bool wasRejected = latencyRejected.load (std::memory_order_relaxed);
+    if (wasRejected != rejected)
+        latencyRejected.store (rejected, std::memory_order_relaxed);
+    // A changed delay invalidates the wet timeline. Keep aligned dry until
+    // at least the newly reported delay has been processed, then use the
+    // existing wet ramp. No extra latency or buffering is added to the path.
+    // Vendor-specific state/tails or a native restart may still be discontinuous.
+    if (before != after || nextDelay != dryDelaySamples || wasRejected != rejected)
     {
         dryDelaySamples = nextDelay;
         effectiveLatency.store (nextDelay, std::memory_order_relaxed);
+        wetWarmupRemaining = rejected ? 0 : nextDelay;
+        bypassMix.setCurrentAndTargetValue (1.0f);
+    }
+    else if (rejected || wetWarmupRemaining > 0)
+    {
+        wetWarmupRemaining = juce::jmax (0, wetWarmupRemaining - samples);
         bypassMix.setCurrentAndTargetValue (1.0f);
     }
     else

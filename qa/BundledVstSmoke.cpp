@@ -114,6 +114,15 @@ bool latencyAudit()
         || rack.getName().contains ("[LATENCY]")) return false;
     rack.setBypassed (false);
     if (! run (73, 50, true, 1000)) return false;
+    // Active recovery from a rejected latency must not replay stale wet audio.
+    fixture->changeLatency (8193);
+    const int activeCalls = fixture->calls;
+    if (! run (0, 10, false, 0) || fixture->calls != activeCalls) return false;
+    fixture->changeLatency (8192);
+    if (! run (8192, 30, false, 0)) return false; // Less than one delay of fresh input.
+    if (! run (8192, 150, true, 9500)) return false;
+    fixture->changeLatency (73);
+    if (! run (73, 50, true, 1000)) return false;
     rack.setBypassed (true);
     return run (73, 50, false, 1000);
 }

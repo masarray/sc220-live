@@ -88,10 +88,14 @@ bool latencyAudit()
             if (rack.getLatencySamples() != delay) return false;
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < n; ++i)
-                    if (frame + i - start >= ignore
-                        && std::abs (audio.getSample (ch, i)
-                           - (wet ? 2.0f : 1.0f) * input (ch, frame + i - delay)) > 1.0e-6f)
+                {
+                    const float actual = audio.getSample (ch, i);
+                    if (! std::isfinite (actual)
+                        || (frame + i - start >= ignore
+                            && std::abs (actual - (wet ? 2.0f : 1.0f)
+                                                 * input (ch, frame + i - delay)) > 1.0e-6f))
                         return false;
+                }
             frame += n;
         }
         return true;

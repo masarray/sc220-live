@@ -332,7 +332,6 @@ private:
     juce::AudioBuffer<float> processBuffer;   // Voice lane, then master mix bus.
     juce::AudioBuffer<float> detectorBuffer;  // Voice detector before fader.
     juce::AudioBuffer<float> pcAudioBuffer;   // Enhanced music, then program ducking.
-    juce::AudioBuffer<float> musicCueBuffer;  // Enhanced music fader, pre-ducking.
     juce::MidiBuffer voiceMidi;
     juce::MidiBuffer musicMidi;
 

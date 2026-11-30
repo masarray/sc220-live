@@ -1,7 +1,7 @@
 name: SC220 Public Windows ASIO VST3 Build
 on:
   push:
-    branches: [main, feature/original-ui-studio-one-fx-racks, feature/p23-session-persistence, feature/p24-product-qualification]
+    branches: [main, feature/original-ui-studio-one-fx-racks, feature/p23-session-persistence, feature/p24-product-qualification, feature/p25-reliability-closure]
     paths:
       - 'live/**'
       - 'cmake/**'

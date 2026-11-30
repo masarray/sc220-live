@@ -52,8 +52,10 @@ require("broadcastOutput.push (voiceBlock, numSamples)" in p14
         "Post-FX broadcast must follow native ASIO output with no second device")
 require('getBundledFxFile (const juce::String& pluginName)' in engine,
         "SC220 VST3 internal catalogue must be explicit, not arbitrary folder scanning")
-require('"ArSonEQ", "ArSonComp", "ArSonVerb"' in engine,
-        "SC220 Voice startup must retain pinned EQ/Comp/Verb insert order")
+session=source("live/FxSessionState.h")
+require(all(f'case {index}: return "{name}";' in session for index, name in enumerate(("ArSonEQ", "ArSonComp", "ArSonVerb")))
+        and "FxSessionState::factoryRecord (slot)" in engine,
+        "SC220 Voice startup must retain pinned EQ/Comp/Verb insert order and unavailable identities")
 require('BUNDLED  /  SC220 INTERNAL FX' in source('cmake/SC220P11DigitalMixerFxWorkflow.cmake'),
         "All six FX slots must expose one-click internal sibling plugin choices")
 require('stage_sc220_sibling_vst3.py' in source('.github/workflows/sc220-public-windows-ci.yml'),
@@ -131,3 +133,10 @@ require("totalQueued = ready + juce::roundToInt (padding * baseRatio)" in monito
         "P21 render controls combined software/endpoint occupancy and re-primes once per starvation")
 require("consumerBlockFrames.store (numSamples" in pc and "consumerBlockFrames.load" in pc,
         "P21 capture controller must follow the actual consumer block target")
+
+# P25 actual endpoint admission must remain worker-only.
+require("EndpointInterlock endpointInterlock" in source("live/LiveAudioEngine.h")
+        and "EndpointInterlock::Role::capture" in pc and "EndpointInterlock::Role::aux" in monitor,
+        "Capture and AUX must share resolve-time endpoint admission")
+require("endpointLease" not in push and "endpointInterlock" not in push,
+        "ASIO publication must not access the endpoint interlock")

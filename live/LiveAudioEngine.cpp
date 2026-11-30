@@ -174,6 +174,7 @@ void LiveAudioEngine::collectRetiredFx()
     voiceVst3.collectRetired();
     for (auto& effect : voiceExtraVst3) effect.collectRetired();
     for (auto& effect : musicVst3) effect.collectRetired();
+    publishLatencyEstimate(); // Control watchdog; reads host atomic snapshots.
 }
 
 void LiveAudioEngine::publishLatencyEstimate() noexcept

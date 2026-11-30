@@ -45,6 +45,9 @@ public:
     {
         const juce::ScopedLock lock (control);
         collectLocked();
+        // Refresh only the published/current state; a retired reader cannot
+        // overwrite the new slot's latency telemetry.
+        latency.store (current ? current->rack.getLatencySamples() : 0, std::memory_order_relaxed);
     }
     void prepare (double rate, int block)
     {

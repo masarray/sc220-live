@@ -61,7 +61,7 @@ juce::String InputVst3Rack::createPrepared (const juce::File& file, double sampl
     candidate->setRateAndBufferSizeDetails (sampleRate, blockSize);
     candidate->prepareToPlay (sampleRate, blockSize);
     candidate->reset();
-    if (candidate->getLatencySamples() > maximumAcceptedPluginLatency)
+    if (! validLatency (candidate->getLatencySamples()))
     {
         candidate->releaseResources();
         return "Plugin latency exceeds the live voice rack's supported alignment (8192 samples).";
@@ -73,14 +73,51 @@ juce::String InputVst3Rack::createPrepared (const juce::File& file, double sampl
 void InputVst3Rack::allocateDryAlignment (double sampleRate, int maximumBlockSize)
 {
     const int capacity = juce::jmax (1, maximumBlockSize);
-    dryDelaySamples = juce::jlimit (0, maximumAcceptedPluginLatency,
-                                   instance != nullptr ? instance->getLatencySamples() : 0);
+    const int initialLatency = instance != nullptr ? instance->getLatencySamples() : 0;
+    reportedLatency.store (initialLatency, std::memory_order_relaxed);
+    dryDelaySamples = validLatency (initialLatency) ? initialLatency : 0;
+    effectiveLatency.store (dryDelaySamples, std::memory_order_relaxed);
+    latencyRejected.store (! validLatency (initialLatency), std::memory_order_relaxed);
     originalDry.setSize (2, capacity, false, true, false);
-    delayAlignedDry.setSize (2, juce::jmax (1, dryDelaySamples + 1), false, true, false);
+    // Reserve capacity on the control thread, never change it in process().
+    delayAlignedDry.setSize (2, maximumAcceptedPluginLatency + 1, false, true, false);
     delayAlignedDry.clear();
     dryDelayPosition = 0;
     bypassMix.reset (sampleRate, 0.012);
-    bypassMix.setCurrentAndTargetValue (isBypassed() ? 1.0f : 0.0f);
+    bypassMix.setCurrentAndTargetValue (isBypassed() || ! validLatency (initialLatency) ? 1.0f : 0.0f);
+    if (instance != nullptr)
+    {
+        instance->addListener (this);
+        listening = true;
+    }
+}
+
+void InputVst3Rack::audioProcessorChanged (juce::AudioProcessor* processor,
+                                          const ChangeDetails& details)
+{
+    // JUCE setLatencySamples notifies synchronously. Read its plain integer
+    // on the notifying thread, then transfer it to DSP through our atomic.
+    // Do not allocate, lock, reconfigure the plugin or post a GUI event here.
+    if (details.latencyChanged)
+        reportedLatency.store (processor->getLatencySamples(), std::memory_order_release);
+}
+
+void InputVst3Rack::appendZeroLatencyHistory (int samples) noexcept
+{
+    // Maintain past input for a later reported latency change. In the common
+    // zero-latency case use at most two contiguous copies per channel/block
+    // (more only for unusually large blocks), not per-frame ring indexing.
+    const int capacity = delayAlignedDry.getNumSamples();
+    int offset = 0;
+    while (offset < samples)
+    {
+        const int n = juce::jmin (samples - offset, capacity - dryDelayPosition);
+        for (int ch = 0; ch < 2; ++ch)
+            delayAlignedDry.copyFrom (ch, dryDelayPosition, originalDry, ch, offset, n);
+        dryDelayPosition += n;
+        if (dryDelayPosition == capacity) dryDelayPosition = 0;
+        offset += n;
+    }
 }
 
 void InputVst3Rack::install (PreparedInstance replacement,
@@ -118,9 +155,16 @@ void InputVst3Rack::prepare (double sampleRate, int maximumBlockSize)
 
 void InputVst3Rack::release()
 {
+    if (instance != nullptr && listening)
+    {
+        instance->removeListener (this);
+        listening = false;
+    }
     if (instance != nullptr && prepared)
         instance->releaseResources();
     prepared = false;
+    effectiveLatency.store (0, std::memory_order_relaxed);
+    latencyRejected.store (false, std::memory_order_relaxed);
 }
 
 void InputVst3Rack::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept
@@ -134,27 +178,48 @@ void InputVst3Rack::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     for (int channel = 0; channel < 2; ++channel)
         originalDry.copyFrom (channel, 0, buffer, channel, 0, samples);
 
-    midi.clear();
-    instance->processBlock (buffer, midi);
-    bypassMix.setTargetValue (isBypassed() ? 1.0f : 0.0f);
-
-    // Preserve warm vendor processing. For zero-latency, settled bypass,
-    // avoid the host delay/blend loop while preserving finite-sample policy.
-    if (dryDelaySamples == 0 && ! bypassMix.isSmoothing() && bypassMix.getCurrentValue() >= 1.0f)
+    const int before = reportedLatency.load (std::memory_order_acquire);
+    if (validLatency (before))
     {
-        for (int ch = 0; ch < 2; ++ch)
+        midi.clear();
+        instance->processBlock (buffer, midi);
+    }
+    const int after = reportedLatency.load (std::memory_order_acquire);
+    const bool rejected = ! validLatency (after);
+    const int nextDelay = rejected ? 0 : after;
+    const bool recovering = latencyRejected.exchange (rejected, std::memory_order_relaxed);
+    // If the plugin reports a new latency, avoid mixing unmatched paths on
+    // this block. Use aligned dry, then resume wet with the existing ramp.
+    // A vendor's own restart may interrupt its audio; no seamless claim.
+    if (before != after || nextDelay != dryDelaySamples || rejected || recovering)
+    {
+        dryDelaySamples = nextDelay;
+        effectiveLatency.store (nextDelay, std::memory_order_relaxed);
+        bypassMix.setCurrentAndTargetValue (1.0f);
+    }
+    else
+        bypassMix.setTargetValue (isBypassed() ? 1.0f : 0.0f);
+
+    if (dryDelaySamples == 0)
+    {
+        appendZeroLatencyHistory (samples);
+        if (! bypassMix.isSmoothing())
         {
-            auto* dst = buffer.getWritePointer (ch);
-            const auto* src = originalDry.getReadPointer (ch);
-            for (int i = 0; i < samples; ++i)
-                dst[i] = std::isfinite (src[i]) ? src[i] : 0.0f;
+            const bool dry = bypassMix.getCurrentValue() >= 1.0f;
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                auto* dst = buffer.getWritePointer (ch);
+                const auto* src = originalDry.getReadPointer (ch);
+                for (int i = 0; i < samples; ++i)
+                    if (dry || ! std::isfinite (dst[i]))
+                        dst[i] = std::isfinite (src[i]) ? src[i] : 0.0f;
+            }
+            return;
         }
-        return;
     }
 
-    // Warm bypass preserves the plugin's state and tail. Keep the dry delay
-    // continuously populated for latency-aligned transitions. Zero-latency
-    // inserts need no ring accesses at all; no modulo in the sample loop.
+    // Warm bypass preserves plugin state and tail. Zero-latency history
+    // was already copied above; nonzero alignment reads the bounded ring.
     const int ringSize = delayAlignedDry.getNumSamples();
     const auto* dryL = originalDry.getReadPointer (0);
     const auto* dryR = originalDry.getReadPointer (1);
@@ -186,8 +251,8 @@ void InputVst3Rack::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
                 readPosition += ringSize;
             ringL[dryDelayPosition] = left;
             ringR[dryDelayPosition] = right;
-            left = ringL[readPosition];
-            right = ringR[readPosition];
+            left = finiteDry (ringL[readPosition]);
+            right = finiteDry (ringR[readPosition]);
             if (++dryDelayPosition == ringSize)
                 dryDelayPosition = 0;
         }

@@ -140,3 +140,9 @@ require("EndpointInterlock endpointInterlock" in source("live/LiveAudioEngine.h"
         "Capture and AUX must share resolve-time endpoint admission")
 require("endpointLease" not in push and "endpointInterlock" not in push,
         "ASIO publication must not access the endpoint interlock")
+
+# Latency requests are transferred by listener; never query JUCE's plain int in DSP.
+rack_process = rack.split("void InputVst3Rack::process (", 1)[1]
+require("reportedLatency.load" in rack_process and "getLatencySamples()" not in rack_process
+        and "setSize (" not in rack_process and "addListener" not in rack_process,
+        "P25 latency alignment must use bounded preallocated history and atomic notification")

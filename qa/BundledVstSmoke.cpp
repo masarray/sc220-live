@@ -5,8 +5,115 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <array>
 
 namespace {
+// Deterministic hosted processor, not a commercial VST3 or hardware test.
+// Exercise the actual InputVst3Rack, including JUCE latency notification,
+// dry history across block changes, bypass and bounded rejection.
+class LatencyFixture final : public juce::AudioPluginInstance
+{
+public:
+    LatencyFixture() : AudioPluginInstance (BusesProperties()
+        .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)) {}
+    const juce::String getName() const override { return "LatencyFixture"; }
+    void fillInPluginDescription (juce::PluginDescription& d) const override { d.name = getName(); }
+    void prepareToPlay (double, int) override { reset(); }
+    void releaseResources() override {}
+    void reset() override { position = 0; history = {}; }
+    void changeLatency (int n) { delay = n; setLatencySamples (n); }
+    void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
+    {
+        ++calls;
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const float in = buffer.getSample (ch, i);
+                auto& ring = history[static_cast<std::size_t> (ch)];
+                ring[static_cast<std::size_t> (position)] = in;
+                const int read = (position + capacity - juce::jlimit (0, capacity - 1, delay)) % capacity;
+                buffer.setSample (ch, i, 2.0f * ring[static_cast<std::size_t> (read)]);
+            }
+            if (++position == capacity) position = 0;
+        }
+    }
+    double getTailLengthSeconds() const override { return 0.0; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool hasEditor() const override { return false; }
+    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return "Default"; }
+    void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock&) override {}
+    void setStateInformation (const void*, int) override {}
+    int calls = 0;
+private:
+    static constexpr int capacity = 8193;
+    std::array<std::array<float, capacity>, 2> history {};
+    int position = 0, delay = 0;
+};
+
+bool latencyAudit()
+{
+    using Rack = askp::live::InputVst3Rack;
+    auto plugin = std::make_unique<LatencyFixture>();
+    auto* fixture = plugin.get();
+    fixture->changeLatency (37);
+    fixture->prepareToPlay (48000.0, 256);
+    Rack rack;
+    rack.install (std::move (plugin), 48000.0, 256, true);
+    juce::MidiBuffer midi;
+    int frame = 0, blockIndex = 0;
+    const auto input = [] (int ch, int n)
+    {
+        return n < 0 ? 0.0f : static_cast<float> (0.2 * std::sin (n * 0.017 + ch * 0.9));
+    };
+    const auto run = [&] (int delay, int blocks, bool wet, int ignore)
+    {
+        const int start = frame;
+        constexpr int sizes[] { 1, 17, 64, 128, 256 };
+        for (int k = 0; k < blocks; ++k)
+        {
+            const int n = sizes[blockIndex++ % 5];
+            juce::AudioBuffer<float> audio (2, n);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < n; ++i)
+                    audio.setSample (ch, i, input (ch, frame + i));
+            rack.process (audio, midi);
+            if (rack.getLatencySamples() != delay) return false;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < n; ++i)
+                    if (frame + i - start >= ignore
+                        && std::abs (audio.getSample (ch, i)
+                           - (wet ? 2.0f : 1.0f) * input (ch, frame + i - delay)) > 1.0e-6f)
+                        return false;
+            frame += n;
+        }
+        return true;
+    };
+    if (! run (37, 100, false, 0)) return false;
+    fixture->changeLatency (0);
+    if (! run (0, 50, false, 0)) return false;
+    fixture->changeLatency (8192);
+    if (! run (8192, 100, false, 0)) return false; // Uses zero-latency history.
+    fixture->changeLatency (8193);
+    const int before = fixture->calls;
+    if (! run (0, 10, false, 0) || fixture->calls != before
+        || ! rack.getName().contains ("[LATENCY]")) return false;
+    fixture->changeLatency (73);
+    if (! run (73, 20, false, 0) || fixture->calls <= before
+        || rack.getName().contains ("[LATENCY]")) return false;
+    rack.setBypassed (false);
+    if (! run (73, 50, true, 1000)) return false;
+    rack.setBypassed (true);
+    return run (73, 50, false, 1000);
+}
+
 bool sessionCodecAudit()
 {
     using State = askp::live::FxSessionState;
@@ -64,6 +171,8 @@ bool sessionCodecAudit()
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    if (! latencyAudit()) { std::cerr << "Latency alignment regression failed\n"; return 18; }
+    std::cout << "PASS: production rack nonzero/dynamic latency, bounded invalid-latency dry recovery and warm bypass\n";
     if (! sessionCodecAudit()) { std::cerr << "Session codec regression failed\\n"; return 15; }
     std::cout << "PASS: six-slot session schema, pending factory identity, explicit empty, binary state and invalid record rejection\\n";
     if (argc == 3 && juce::String (argv[1]) == "--generic")

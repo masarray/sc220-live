@@ -2,6 +2,7 @@
 
 #include "RealtimeReadGate.h"
 #include "CaptureSessionEpoch.h"
+#include "EndpointInterlock.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
@@ -28,7 +29,7 @@ public:
 
     static constexpr const char* systemDefaultLabel = "SYSTEM DEFAULT";
 
-    PcAudioLoopbackCapture();
+    explicit PcAudioLoopbackCapture (EndpointInterlock* interlock = nullptr);
     ~PcAudioLoopbackCapture() override;
 
     void prepare (double targetSampleRate, int fifoDurationMs = 1200,
@@ -74,6 +75,7 @@ private:
     void setError (juce::String message);
     void push (const float* left, const float* right, int numSamples) noexcept;
 
+    EndpointInterlock* const endpointInterlock;
     mutable RealtimeReadGate readGate;
     bool preparedForCapture = false; // Serialized control/lifecycle owner.
     std::atomic<bool> discardRequested { false };

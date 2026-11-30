@@ -138,6 +138,20 @@ void InputVst3Rack::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     instance->processBlock (buffer, midi);
     bypassMix.setTargetValue (isBypassed() ? 1.0f : 0.0f);
 
+    // Preserve warm vendor processing. For zero-latency, settled bypass,
+    // avoid the host delay/blend loop while preserving finite-sample policy.
+    if (dryDelaySamples == 0 && ! bypassMix.isSmoothing() && bypassMix.getCurrentValue() >= 1.0f)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            auto* dst = buffer.getWritePointer (ch);
+            const auto* src = originalDry.getReadPointer (ch);
+            for (int i = 0; i < samples; ++i)
+                dst[i] = std::isfinite (src[i]) ? src[i] : 0.0f;
+        }
+        return;
+    }
+
     // Warm bypass preserves the plugin's state and tail. Keep the dry delay
     // continuously populated for latency-aligned transitions. Zero-latency
     // inserts need no ring accesses at all; no modulo in the sample loop.

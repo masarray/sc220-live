@@ -40,6 +40,8 @@ def review(path):
                 raise ValueError("nonfinite trace value")
             if any(row[k] not in (0, 1) for k in FLAGS):
                 raise ValueError("invalid trace flag")
+            if any(row[k] < 0 for k in COUNTERS):
+                raise ValueError("negative counter")
             if row["elapsed_ms"] < 0 or (rows and row["elapsed_ms"] < rows[-1]["elapsed_ms"]):
                 raise ValueError("nonmonotonic timestamps")
             rows.append(row)
@@ -49,12 +51,33 @@ def review(path):
               "duration_s": (rows[-1]["elapsed_ms"] - rows[0]["elapsed_ms"]) / 1000,
               "sample_gaps_over_1500ms": sum(b["elapsed_ms"]-a["elapsed_ms"] > 1500 for a,b in zip(rows, rows[1:])),
               "phases": [], "physical_qualified": False}
-    for key, group in itertools.groupby(rows, key=lambda r: tuple(r[k] for k in PHASE)):
+    def phase(row):
+        return tuple(row[k] for k in PHASE)
+
+    # Count observable increments only within a common device epoch.
+    # A reset or epoch boundary leaves an unknown interval, never a clean PASS.
+    def evidence(pairs, key):
+        increments = 0
+        unknown = 0
+        for a, b in pairs:
+            if a["device_epoch"] != b["device_epoch"] or b[key] < a[key]:
+                unknown += 1
+            else:
+                increments += b[key] - a[key]
+        return {"observed_increment": increments, "unknown_intervals": unknown}
+
+    pairs = list(zip(rows, rows[1:]))
+    transitions = [(a, b) for a, b in pairs if phase(a) != phase(b)]
+    result["deadline_miss_evidence"] = evidence(pairs, "deadline_misses")
+    result["transition_deadline_miss_evidence"] = evidence(transitions, "deadline_misses")
+    for key, group in itertools.groupby(rows, key=phase):
         g = list(group)
         first, last = g[0], g[-1]
         # Refuse a net delta if any counter reset within a phase; a reset
         # must not disguise missed deadlines or secondary FIFO failures.
         deltas = {k: last[k]-first[k] if all(b[k]>=a[k] for a,b in zip(g,g[1:])) else None for k in COUNTERS}
+        phase_pairs = list(zip(g, g[1:]))
+        misses = evidence(phase_pairs, "deadline_misses")
         measured = bool(key[3] and key[4] and key[5] and deltas["profile_count"] is not None and deltas["profile_count"] > 0)
         result["phases"].append({
             **dict(zip(PHASE, key)), "rows": len(g),
@@ -63,7 +86,9 @@ def review(path):
             "session_p99_at_end_pct": last["p99_pct"] if measured else None,
             "session_max_at_end_pct": last["max_pct"] if measured else None,
             "observed_p99_over_70": bool(measured and last["p99_pct"] > 70),
-            "observed_new_deadline_misses": bool(measured and (deltas["deadline_misses"] or 0)>0),
+            "observed_new_deadline_misses": True if misses["observed_increment"] > 0
+                else None if misses["unknown_intervals"] or not measured else False,
+            "deadline_miss_evidence": misses,
             "counter_reset": [k for k,v in deltas.items() if v is None],
             "recovery_pending_rows": sum(r["recovery_pending"] for r in g),
             "callback_busy_rows": sum(r["callback_busy"] for r in g),
@@ -71,7 +96,7 @@ def review(path):
             "broadcast_ppm_minmax": [min(r["bc_ppm"] for r in g), max(r["bc_ppm"] for r in g)],
         })
     result["limitations"] = ["Cumulative session percentiles are not interval quantiles.",
-        "Counter deltas exclude transitions between phases; inspect raw CSV for events around transitions.",
+        "Phase deltas exclude transitions; transition and whole-trace observed increments are reported separately. Unknown intervals and initial counter values preclude proof of zero misses.",
         "No driver XRUN, electrical latency, listening, OBS or GUI proof."]
     return result
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EndpointInterlock.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
@@ -49,7 +50,8 @@ public:
         juce::String lastError;
     };
 
-    explicit MonitorOutputClient (EndpointPolicy policy = EndpointPolicy::physicalOnly);
+    explicit MonitorOutputClient (EndpointPolicy policy = EndpointPolicy::physicalOnly,
+                                  EndpointInterlock* interlock = nullptr);
     ~MonitorOutputClient();
 
     bool initialise();
@@ -92,6 +94,7 @@ public:
 
 private:
     const EndpointPolicy endpointPolicy;
+    EndpointInterlock* const endpointInterlock;
     struct Impl;
     std::unique_ptr<Impl> impl;
 

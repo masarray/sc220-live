@@ -129,8 +129,8 @@ float readPcmSample (const BYTE* frame, int channel, const WAVEFORMATEX& format)
 #endif
 } // namespace
 
-PcAudioLoopbackCapture::PcAudioLoopbackCapture()
-    : juce::Thread ("SC220 Live PC Audio Loopback")
+PcAudioLoopbackCapture::PcAudioLoopbackCapture (EndpointInterlock* interlock)
+    : juce::Thread ("SC220 Live PC Audio Loopback"), endpointInterlock (interlock)
 {
 }
 
@@ -578,6 +578,7 @@ void PcAudioLoopbackCapture::captureOnce()
         return;
     }
 
+    EndpointInterlock::Lease endpointLease; // Destroy after COM clients.
     ComPtr<IMMDeviceEnumerator> enumerator;
     ComPtr<IMMDevice> endpoint;
     ComPtr<IAudioClient> client;
@@ -641,6 +642,12 @@ void PcAudioLoopbackCapture::captureOnce()
         }
         if (superseded())
             return;
+        if (! endpointLease.acquire (endpointInterlock, EndpointInterlock::Role::capture,
+                                    std::wstring (resolvedId.toWideCharPointer())))
+        {
+            setError ("PC Audio capture blocked: resolved endpoint is reserved by AUX monitor.");
+            return;
+        }
     }
 
     if (SUCCEEDED (hr) && endpoint == nullptr)

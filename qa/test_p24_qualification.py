@@ -66,8 +66,20 @@ class QualificationTests(unittest.TestCase):
             self.assertEqual(report["sample_gaps_over_1500ms"], 1)
             self.assertEqual(len(report["phases"]), 2)
             self.assertIsNone(report["phases"][0]["deltas"]["deadline_misses"])
+            self.assertTrue(report["phases"][0]["observed_new_deadline_misses"])
+            self.assertEqual(report["deadline_miss_evidence"], {"observed_increment": 1, "unknown_intervals": 2})
+            self.assertEqual(report["transition_deadline_miss_evidence"]["unknown_intervals"], 1)
+            self.assertIsNone(report["phases"][1]["observed_new_deadline_misses"])
             self.assertTrue(report["phases"][0]["observed_p99_over_70"])
             self.assertFalse(report["phases"][1]["measured_active_asio"])
+            rows.append({**rows[-1], "elapsed_ms": 3500, "go_live": 1, "deadline_misses": 2})
+            write()
+            self.assertEqual(review(path)["transition_deadline_miss_evidence"]["observed_increment"], 2)
+            rows[-1]["deadline_misses"] = -1
+            write()
+            with self.assertRaises(ValueError):
+                review(path)
+            rows[-1]["deadline_misses"] = 2
             rows[-1]["elapsed_ms"] = 100
             write()
             with self.assertRaises(ValueError):

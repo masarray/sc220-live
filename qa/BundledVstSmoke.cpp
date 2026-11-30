@@ -41,7 +41,23 @@ bool sessionCodecAudit()
     if (State::valid (&root)) return false;
     root.setAttribute ("version", 1);
     root.addChildElement (State::emptyRecord (0).release());
-    return ! State::valid (&root);
+    if (State::valid (&root)) return false;
+    juce::XmlElement pending ("SC220FxRack");
+    pending.setAttribute ("version", State::version);
+    for (int i = 0; i < State::slots; ++i)
+        pending.addChildElement ((i < 3 ? State::factoryRecord (i) : State::emptyRecord (i)).release());
+    auto roundtrip = juce::XmlDocument::parse (pending.toString());
+    if (! State::valid (roundtrip.get()) || State::factoryRecord (3)) return false;
+    if (State::find (*roundtrip, 0)->getStringAttribute ("kind") != "factory"
+        || State::find (*roundtrip, 5)->getStringAttribute ("kind") != "empty") return false;
+    pending.setAttribute ("version", 1);
+    if (State::valid (&pending)) return false;
+    pending.setAttribute ("version", State::version);
+    pending.getFirstChildElement()->setAttribute ("path", "ArSonVerb");
+    if (State::valid (&pending)) return false;
+    pending.getFirstChildElement()->setAttribute ("path", "ArSonEQ");
+    pending.getFirstChildElement()->setAttribute ("uid", 0);
+    return ! State::valid (&pending);
 }
 }
 
@@ -49,7 +65,7 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInitialiser;
     if (! sessionCodecAudit()) { std::cerr << "Session codec regression failed\\n"; return 15; }
-    std::cout << "PASS: six-slot session schema, binary state, empty slot, invalid version and duplicate rejection\\n";
+    std::cout << "PASS: six-slot session schema, pending factory identity, explicit empty, binary state and invalid record rejection\\n";
     if (argc == 3 && juce::String (argv[1]) == "--generic")
     {
         const auto plugin = juce::File (juce::String::fromUTF8 (argv[2]));

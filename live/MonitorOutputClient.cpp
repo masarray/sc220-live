@@ -435,6 +435,7 @@ struct MonitorOutputClient::Impl : public juce::Thread
 
         renderClient.Reset();
         audioClient.Reset();
+        endpointLease.reset(); // Native session is closed before releasing identity.
         endpointBufferFrameCount = 0;
         outputChannels = 0;
         outputBlockAlign = 0;
@@ -488,6 +489,17 @@ struct MonitorOutputClient::Impl : public juce::Thread
         if (! owner.acceptsEndpoint (actualFriendlyName))
         {
             setError ("Output endpoint is not permitted for this WASAPI bus.");
+            return false;
+        }
+
+        // Claim the actual IMMDevice ID after resolution, before opening.
+        // First existing native session wins during asynchronous reconnect.
+        auto nextLease = std::make_unique<EndpointInterlock::Lease>();
+        if (owner.endpointPolicy == EndpointPolicy::physicalOnly
+            && ! nextLease->acquire (owner.endpointInterlock, EndpointInterlock::Role::aux,
+                                    endpointId (device.Get())))
+        {
+            setError ("AUX monitor blocked: resolved endpoint is reserved by PC Audio capture.");
             return false;
         }
 
@@ -553,6 +565,7 @@ struct MonitorOutputClient::Impl : public juce::Thread
             return false;
         }
 
+        endpointLease = std::move (nextLease);
         audioClient = std::move (nextClient);
         renderClient = std::move (nextRender);
         endpointBufferFrameCount = nextBufferFrames;
@@ -604,6 +617,7 @@ struct MonitorOutputClient::Impl : public juce::Thread
             audioClient->Stop();
         renderClient.Reset();
         audioClient.Reset();
+        endpointLease.reset(); // Native session is closed before releasing identity.
         endpointBufferFrameCount = 0;
         endpointStarted = false;
         endpointStartedFlag.store (false, std::memory_order_release);
@@ -877,6 +891,7 @@ struct MonitorOutputClient::Impl : public juce::Thread
     }
 
     SRWLOCK playbackLock = SRWLOCK_INIT;
+    std::unique_ptr<EndpointInterlock::Lease> endpointLease;
     ComPtr<IAudioClient> audioClient;
     ComPtr<IAudioRenderClient> renderClient;
     // The UI publishes requests to this mailbox; the worker owns active
@@ -930,8 +945,8 @@ struct MonitorOutputClient::Impl : public juce::Thread
     juce::String errorMessage;
 };
 
-MonitorOutputClient::MonitorOutputClient (EndpointPolicy policy)
-    : endpointPolicy (policy), impl (std::make_unique<Impl> (*this))
+MonitorOutputClient::MonitorOutputClient (EndpointPolicy policy, EndpointInterlock* interlock)
+    : endpointPolicy (policy), endpointInterlock (interlock), impl (std::make_unique<Impl> (*this))
 {
     // GO LIVE already gates the broadcast SPSC producer. Do not inherit the
     // physical AUX monitor's default mute on the virtual output instance:

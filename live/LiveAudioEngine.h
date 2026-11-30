@@ -357,8 +357,9 @@ private:
     float p6bHissGain = 1.0f;
     SmartPleasantPresence pleasantPresence;
     askp::ScopeTap programmeAnalyzer;
-    PcAudioLoopbackCapture pcLoopback;
-    MonitorOutputClient monitorOutput; // WASAPI physical - optional.
+    EndpointInterlock endpointInterlock; // Outlives both worker clients.
+    PcAudioLoopbackCapture pcLoopback { &endpointInterlock };
+    MonitorOutputClient monitorOutput { MonitorOutputClient::EndpointPolicy::physicalOnly, &endpointInterlock };
     MonitorOutputClient broadcastOutput { MonitorOutputClient::EndpointPolicy::virtualCableOnly };
     juce::dsp::Limiter<float> masterLimiter;
 

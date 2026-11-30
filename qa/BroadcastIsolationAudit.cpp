@@ -22,6 +22,23 @@ int main()
         return true;
     };
     bool ok = true;
+    {
+        using Gate = askp::live::EndpointInterlock;
+        Gate gate;
+        Gate::Lease capture, monitor;
+        ok &= check (capture.acquire (&gate, Gate::Role::capture, L"device-A")
+                     && ! monitor.acquire (&gate, Gate::Role::aux, L"device-A")
+                     && monitor.acquire (&gate, Gate::Role::aux, L"device-B"),
+                     "P25 actual endpoint mutual exclusion");
+        monitor.reset();
+        capture.reset();
+        ok &= check (monitor.acquire (&gate, Gate::Role::aux, L"device-A")
+                     && ! capture.acquire (&gate, Gate::Role::capture, L"device-A"),
+                     "P25 reconnect identity lease blocks either peer");
+        monitor.reset();
+        ok &= check (capture.acquire (&gate, Gate::Role::capture, L"device-A"),
+                     "P25 endpoint released after native close");
+    }
     // One hour virtual time at each clock offset. Model occupancy with
     // fractional frames and bounded observation jitter, no hardware claims.
     for (double drift : { -1000.0, -500.0, -100.0, 0.0, 100.0, 500.0, 1000.0 })

@@ -94,7 +94,6 @@ bool LiveAudioEngine::initialise (const juce::XmlElement* savedDeviceState,
     // Preparing plugin instances here is safe: the ASIO callback has not been
     // registered yet. No network traffic, file scanning or allocation occurs
     // in the realtime callback.
-    const char* const defaultVoiceFx[] { "ArSonEQ", "ArSonComp", "ArSonVerb" };
     juce::String siblingWarnings;
     if (FxSessionState::valid (savedFx))
     {
@@ -110,25 +109,10 @@ bool LiveAudioEngine::initialise (const juce::XmlElement* savedDeviceState,
     }
     else for (int slot = 0; slot < fxSlotsPerChannel; ++slot)
     {
-        const auto path = getBundledFxFile (defaultVoiceFx[slot]);
-        if (! path.exists())
-        {
-            siblingWarnings += juce::String (defaultVoiceFx[slot])
-                + " not bundled; FX" + juce::String (slot + 1) + " stays empty. ";
-            continue;
-        }
-        InputVst3Rack::PreparedInstance effect;
-        const auto fxError = InputVst3Rack::createPrepared (
-            path, pluginRate, pluginBlock, effect);
-        if (fxError.isEmpty())
-        {
-            const int uid = effect->getPluginDescription().uniqueId;
-            if (rackAt (0, slot).install (std::move (effect), pluginRate, pluginBlock))
-                rememberFx (0, slot, path, uid);
-        }
-        else
-            siblingWarnings += juce::String (defaultVoiceFx[slot])
-                + ": " + fxError + ". ";
+        fxRecords[static_cast<std::size_t> (slot)] = FxSessionState::factoryRecord (slot);
+        const auto restoreError = restoreFx (0, slot, pluginRate, pluginBlock);
+        if (restoreError.isNotEmpty())
+            siblingWarnings += FxSessionState::factoryName (slot) + ": " + restoreError + ". ";
     }
     if (siblingWarnings.isNotEmpty())
     {
@@ -311,7 +295,8 @@ juce::String LiveAudioEngine::restoreFx (int channel, int slot, double rate, int
 {
     auto& record = fxRecords[static_cast<std::size_t> (channel * fxSlotsPerChannel + slot)];
     if (! record || record->getStringAttribute ("kind") == "empty") return {};
-    const auto path = record->getStringAttribute ("kind") == "bundle"
+    const bool factory = record->getStringAttribute ("kind") == "factory";
+    const auto path = (factory || record->getStringAttribute ("kind") == "bundle")
         ? getBundledFxFile (record->getStringAttribute ("path"))
         : juce::File (record->getStringAttribute ("path"));
     if (! path.exists()) return "Saved VST3 is unavailable: " + path.getFullPathName();
@@ -319,7 +304,7 @@ juce::String LiveAudioEngine::restoreFx (int channel, int slot, double rate, int
     if (! FxSessionState::decode (*record, state)) return "Invalid saved VST3 state";
     const int uid = record->getIntAttribute ("uid");
     InputVst3Rack::PreparedInstance candidate;
-    const auto error = InputVst3Rack::createPrepared (path, rate, block, candidate, &uid);
+    const auto error = InputVst3Rack::createPrepared (path, rate, block, candidate, factory ? nullptr : &uid);
     if (error.isNotEmpty()) return error;
     if (state.getSize() != 0)
     {
@@ -338,9 +323,11 @@ juce::String LiveAudioEngine::restoreFx (int channel, int slot, double rate, int
         candidate->releaseResources();
         return "Saved state is incompatible with the current stereo live format";
     }
+    const int actualUid = candidate->getPluginDescription().uniqueId;
     if (! rackAt (channel, slot).install (std::move (candidate), rate, block,
                                          record->getBoolAttribute ("bypass", false)))
         return "FX slot is busy";
+    if (factory) rememberFx (channel, slot, path, actualUid);
     return {};
 }
 
@@ -371,7 +358,7 @@ std::unique_ptr<juce::XmlElement> LiveAudioEngine::captureFxSessionForShutdown()
     stopTimer();
     if (callbackRegistered.exchange (false)) deviceManager.removeAudioCallback (this);
     auto root = std::make_unique<juce::XmlElement> ("SC220FxRack");
-    root->setAttribute ("version", 1);
+    root->setAttribute ("version", FxSessionState::version);
     for (int index = 0; index < FxSessionState::slots; ++index)
     {
         const int channel = index / fxSlotsPerChannel, slot = index % fxSlotsPerChannel;

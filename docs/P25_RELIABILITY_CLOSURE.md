@@ -1,0 +1,9 @@
+# P25 — integrated reliability closure candidate
+Baseline P24 exact 98ca19ea8d19d9c43af465f141c3c094c4e79e9e (canonical native Windows CI 46320944501 SUCCESS).
+
+- Factory FX records are now persisted before opening. Schema 2 adds a strictly positional pending factory identity without a fabricated UID; accepts schema 1, preserves deliberate empty slots. On successful prepare/install record becomes ordinary exact-UID bundle. Missing record remains retryable. Existing old explicit empty records cannot be distinguished from intentional user removal: never overwrite them.
+- Capture and physical AUX share a worker-only actual Windows endpoint-ID lease acquired before native activation, released after COM client destruction/close. Prevent simultaneous capture/render on the same native endpoint during reconnect, independent of display labels. First already-claimed session wins asynchronous contention; explicit GUI selection keeps the previous monitor-wins behavior. Secondary retry/error remains visible. No ASIO callback lock or extra buffer.
+- Settled zero-latency warm bypass skips host alignment/blend loop, retains vendor processing/state/tail and nonfinite dry sanitization. Does not claim FX OFF saves vendor DSP CPU. No measured performance improvement yet.
+- Offline analyzer preserves observed positive increments even when a counter resets, reports unknown intervals and cross-phase transitions, rejects negative counters. Old CSV schema is supported. Regression cases added to existing native VST smoke, isolation CTest and Python tests.
+
+Remaining scope: actual physical startup/retry, endpoint reconnect and 60-minute hardware validation; dynamic plugin latency/nonzero-latency host tests and safe suspension need independent engineering; arbitrary native driver/plugin hangs, crash-safe vendor-state persistence and licensing remain open. No main merge or stable release. CI pending on exact candidate.

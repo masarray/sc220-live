@@ -9,6 +9,7 @@ namespace askp::live {
 struct FxSessionState final
 {
     static constexpr int slots = 6;
+    static constexpr int version = 2;
     static constexpr std::size_t maxStateBytes = 8u * 1024u * 1024u;
     static constexpr int maxEncodedChars = 12 * 1024 * 1024;
     static constexpr int maxDocumentChars = 73 * 1024 * 1024;
@@ -18,6 +19,29 @@ struct FxSessionState final
         auto node = std::make_unique<juce::XmlElement> ("FX");
         node->setAttribute ("index", index);
         node->setAttribute ("kind", "empty");
+        return node;
+    }
+
+    // A pending factory identity has never been instantiated. Unlike an
+    // explicit empty slot, it must survive startup failure and clean exit.
+    static juce::String factoryName (int index)
+    {
+        switch (index)
+        {
+            case 0: return "ArSonEQ";
+            case 1: return "ArSonComp";
+            case 2: return "ArSonVerb";
+            default: return {};
+        }
+    }
+
+    static std::unique_ptr<juce::XmlElement> factoryRecord (int index)
+    {
+        const auto name = factoryName (index);
+        if (name.isEmpty()) return {};
+        auto node = emptyRecord (index);
+        node->setAttribute ("kind", "factory");
+        node->setAttribute ("path", name);
         return node;
     }
 
@@ -35,8 +59,9 @@ struct FxSessionState final
 
     static bool valid (const juce::XmlElement* root)
     {
-        if (root == nullptr || ! root->hasTagName ("SC220FxRack")
-            || root->getStringAttribute ("version") != "1") return false;
+        if (root == nullptr || ! root->hasTagName ("SC220FxRack")) return false;
+        const auto schema = root->getStringAttribute ("version");
+        if (schema != "1" && schema != "2") return false;
         std::array<bool, slots> seen {};
         for (auto* node = root->getFirstChildElement(); node; node = node->getNextElement())
         {
@@ -47,6 +72,14 @@ struct FxSessionState final
             seen[static_cast<std::size_t> (index)] = true;
             const auto kind = node->getStringAttribute ("kind");
             if (kind == "empty") continue;
+            if (kind == "factory")
+            {
+                if (schema != "2" || factoryName (index).isEmpty()
+                    || node->getStringAttribute ("path") != factoryName (index)
+                    || node->hasAttribute ("uid") || node->hasAttribute ("state")
+                    || node->hasAttribute ("bypass")) return false;
+                continue;
+            }
             if (kind != "bundle" && kind != "external") return false;
             if (node->getStringAttribute ("path").isEmpty()
                 || node->getStringAttribute ("uid") != juce::String (node->getIntAttribute ("uid"))

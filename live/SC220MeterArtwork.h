@@ -17,7 +17,7 @@ struct Geometry
 };
 inline Geometry geometry (juce::Rectangle<int> bounds) noexcept
 {
-    auto area = bounds.reduced(2);
+    auto area = bounds.withWidth(juce::jmin(32,bounds.getWidth())).reduced(2);
     area.removeFromTop(16);
     if (area.getHeight()<12 || area.getWidth()<19) return {};
     Geometry g;
@@ -38,6 +38,42 @@ inline Geometry geometry (juce::Rectangle<int> bounds) noexcept
 inline float normalised (float db) noexcept
 {
     return std::isfinite(db) ? juce::jlimit(0.0f,1.0f,(db+60.0f)/66.0f) : 0.0f;
+}
+// Meter ticks follow the existing linear dB mapping, including its +6 dB
+// internal over-range. The scale refers to signal level, not fader gain.
+inline int scaleY (const Geometry& g, float db) noexcept
+{
+    return g.bottom-juce::roundToInt(normalised(db)*float(g.count*g.pitch));
+}
+inline void drawScale (juce::Graphics& gr, juce::Rectangle<int> bounds,
+                       const Geometry& g, juce::Font font, juce::Colour ink)
+{
+    if (bounds.getWidth()<48 || g.count==0) return;
+    const int x=bounds.getX()+30;
+    const int right=bounds.getRight()-1;
+    gr.setFont(font.withHeight(9.0f));
+    gr.setColour(ink.withAlpha(0.85f));
+    gr.drawFittedText("dB", {x,bounds.getY()+2,right-x,16},
+                      juce::Justification::centredRight,1);
+    constexpr int marks[] {6,0,-6,-12,-18,-24,-36,-48,-60};
+    int previousY=-1000;
+    for (const int db : marks)
+    {
+        // Keep endpoint captions inside the LED span and below the header.
+        const int y=juce::jlimit(g.cell(0,g.count-1).getY()+5,g.bottom-5,scaleY(g,float(db)));
+        if (y-previousY<12 && db!=0) continue;
+        // At compact heights reserve space for the full-scale reference.
+        if (db==6 && scaleY(g,0)-y<12) continue;
+        if (y-previousY<12) continue;
+        previousY=y;
+        const bool reference=db==0;
+        gr.setColour(ink.withAlpha(reference?0.92f:0.46f));
+        gr.fillRect(x,y,reference?4:3,1);
+        gr.setColour(reference?juce::Colour(0xffe2e9ed):ink.withAlpha(0.88f));
+        const char* label=db==6?"+6":db==0?"0":db==-6?"-6":db==-12?"-12":
+                          db==-18?"-18":db==-24?"-24":db==-36?"-36":db==-48?"-48":"-60";
+        gr.drawFittedText(label,{x+5,y-5,right-x-5,11},juce::Justification::centredRight,1);
+    }
 }
 // Continuous, position-locked ramp, including the upper warning region.
 // Keep the existing dB mapping and peak marker quantisation unchanged.
@@ -110,6 +146,7 @@ inline void draw (juce::Graphics& graphics, juce::Rectangle<int> bounds,
         off[static_cast<size_t>(i)] = lens(c,false);
         on[static_cast<size_t>(i)] = lens(c,true);
     }
+    drawScale(graphics,bounds,g,labelFont,label);
     graphics.setFont(labelFont);
     // One opaque recess gives both lens columns an identical background.
     graphics.setColour(juce::Colour(0xff10171b));

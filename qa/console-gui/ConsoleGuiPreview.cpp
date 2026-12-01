@@ -159,6 +159,10 @@ int main (int argc, char** argv)
             const juce::Rectangle<int> local(0,0,mic.meter.getWidth(),mic.meter.getHeight());
             const auto led = sc220::meter::geometry(local);
             if (led.count<12 || led.width<5) return 44;
+            if (sc220::meter::scaleY(led,-60.0f)!=led.bottom
+                || sc220::meter::scaleY(led,6.0f)!=led.bottom-led.count*led.pitch
+                || sc220::meter::scaleY(led,0.0f)>=sc220::meter::scaleY(led,-6.0f)
+                || led.cell(1,0).getRight()>=30) return 54;
             for (int ch=0;ch<2;++ch)
                 for (int i=0;i<led.count;++i)
                 {
@@ -215,7 +219,7 @@ int main (int argc, char** argv)
             {
                 const auto b = sc220::geometry::input(strip);
                 if (b.fader.getHeight()<180 || b.knob.getWidth()<80 || b.knob.getWidth()!=b.knob.getHeight()
-                    || b.meter.getWidth()!=32 || b.fader.getWidth()<105
+                    || b.meter.getWidth()!=48 || b.fader.getWidth()<93
                     || b.knobLabel.getWidth()<64 || b.rackRowHeight<18) return 34;
                 juce::Slider slider;
                 setup (slider, lf, b.fader.getWidth(), b.fader.getHeight());

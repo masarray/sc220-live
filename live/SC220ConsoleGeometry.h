@@ -46,8 +46,8 @@ inline InputBands input (Rect strip)
     b.well = strip.reduced (8,0).withTop (b.rack.getBottom()+4).withBottom (strip.getBottom()-33);
     b.levelLabel = b.well.reduced (6,0).withY (b.well.getY()+3).withWidth (42).withHeight (14);
     auto lanes = b.well.reduced (7,0).withTop (b.well.getY()+22).withBottom (b.well.getBottom()-6);
-    b.meter = lanes.removeFromLeft (32);
-    lanes.removeFromLeft (7);
+    b.meter = lanes.removeFromLeft (48);
+    lanes.removeFromLeft (3);
     b.fader = lanes;
     auto dual = lanes.withTrimmedBottom (10);
     b.dualLeft = dual.removeFromLeft ((dual.getWidth()-4)/2);

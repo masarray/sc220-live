@@ -114,15 +114,41 @@ int main (int argc, char** argv)
                 || output.meter.intersects(output.stream.withHeight(25))) return 43;
             const juce::Rectangle<int> local(0,0,mic.meter.getWidth(),mic.meter.getHeight());
             const auto led = sc220::meter::geometry(local);
-            if (led.count<12 || led.width<4.0f) return 44;
+            if (led.count<12 || led.width<5) return 44;
             for (int ch=0;ch<2;++ch)
                 for (int i=0;i<led.count;++i)
                 {
                     const auto cell=led.cell(ch,i);
-                    if (!local.toFloat().contains(cell)
-                        || std::abs(cell.getHeight()-2.0f*cell.getWidth())>0.001f
+                    if (!local.contains(cell)
+                        || cell.getHeight()!=2*cell.getWidth()
                         || (i>0 && cell.intersects(led.cell(ch,i-1)))
                         || (ch==1 && cell.intersects(led.cell(0,i)))) return 45;
+                }
+            // Compare translated L/R lens pixels, not merely three equal
+            // component images. Test same-signal off/partial/full and
+            // common fractional DPI transforms on the native renderer.
+            for (const float scale : {1.0f,1.25f,1.5f,1.75f,2.0f,3.0f})
+                for (const float db : {-120.0f,-18.0f,6.0f})
+                {
+                    juce::Image im(juce::Image::RGB,juce::roundToInt(local.getWidth()*scale)+4,
+                        juce::roundToInt(local.getHeight()*scale)+4,true,juce::SoftwareImageType());
+                    {
+                        juce::Graphics gr(im);
+                        gr.fillAll(juce::Colour(0xff10171b));
+                        gr.addTransform(juce::AffineTransform::scale(scale));
+                        sc220::meter::draw(gr,local,db,db,juce::Font(juce::FontOptions(8.0f)),
+                            juce::Colour(0xffabb8c0),juce::Colour(0xff55d96b),
+                            juce::Colour(0xffffa41f),juce::Colour(0xffff5f66));
+                    }
+                    const int dx=juce::roundToInt(sc220::meter::Geometry::channelStride*scale);
+                    for(int i=0;i<led.count;++i)
+                    {
+                        const auto cell=led.cell(0,i).toFloat()*scale;
+                        const auto pixels=cell.getSmallestIntegerContainer();
+                        for(int yy=pixels.getY();yy<pixels.getBottom();++yy)
+                            for(int xx=pixels.getX();xx<pixels.getRight();++xx)
+                                if(im.getPixelAt(xx,yy)!=im.getPixelAt(xx+dx,yy)) return 47;
+                    }
                 }
             // Draw equal signals through the same production renderer at all
             // three actual sizes; identical pixels are required.
@@ -163,7 +189,7 @@ int main (int argc, char** argv)
                 slider.setLookAndFeel(nullptr);
             }
         }
-    std::cout << "PASS: 25 shared production layout, quincunx symmetry and identical portrait LED meter cases\\n";
+    std::cout << "PASS: 25 layouts; 450 equal-signal stereo lens raster parity cases at 6 DPI scales\\n";
     // Decode the exact embedded production image and test native rendering.
     const auto device = juce::ImageFileFormat::loadFrom (
         BinaryData::sc220_mkii_device_alpha_png,

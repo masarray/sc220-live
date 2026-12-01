@@ -97,7 +97,7 @@ inline DspBands dsp (Rect panel)
     // Equal diameter; four corners and a true center. Reserve both
     // caption bands and a horizontal gap between the three columns.
     const int size = juce::jmax (1,juce::jmin (118,(bank.getWidth()-16)/3,
-                                              (bank.getHeight()-38)/2));
+                                              (bank.getHeight()-70)/2));
     const int left = bank.getX()+4, right = bank.getRight()-4-size;
     const int top = bank.getY()+17, bottom = bank.getBottom()-17-size;
     const int middleX = bank.getCentreX()-size/2;

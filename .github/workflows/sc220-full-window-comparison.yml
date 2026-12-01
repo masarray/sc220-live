@@ -9,13 +9,13 @@ jobs:
   screenshot:
     name: Native full window - ${{ matrix.variant }}
     runs-on: windows-2022
-    timeout-minutes: 55
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
         include:
           - variant: after
-            ref: 3931c418ac4e9fbb46351d0548793185e03abd06
+            ref: 1a0659154f6d4175d1ff4aec3c102a78edfb5aca
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,9 +31,12 @@ jobs:
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DSC220_BUILD_COMMIT=${{ matrix.ref }}"
       - name: Inject capture into disposable generated app
         run: python harness/qa/console-gui/inject_full_window_capture.py source/build/generated/sc220-monitor/LiveApplication_BroadcastState.cpp
-      - name: Build only the application target for native capture
+      - name: Build integrated application and P25 regression targets
         working-directory: source
-        run: cmake --build build --config Release --target SC220Live --parallel 3
+        run: cmake --build build --config Release --target SC220Live SC220LoudnessAudit SC220ProgrammeAnalyzerAudit SC220PleasantPresenceAudit SC220BundledVstSmoke SC220BroadcastIsolationAudit SC220RealtimeTelemetryAudit SC220HardwareTraceAudit --parallel 3
+      - name: Integrated P25 CTest
+        working-directory: source
+        run: ctest --test-dir build -C Release --output-on-failure
       - name: Capture actual offline SC220MainComponent
         shell: pwsh
         run: |

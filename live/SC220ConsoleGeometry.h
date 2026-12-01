@@ -27,15 +27,21 @@ inline Sections sections (Rect body)
 struct InputBands
 {
     Rect source, knob, knobLabel, rack, well, levelLabel, meter, fader, dualLeft, dualRight, bottom;
+    int rackRowHeight = 18;
 };
 inline InputBands input (Rect strip)
 {
     const int y = strip.getY();
     InputBands b;
     b.source = strip.reduced (8, 0).withY (y+29).withHeight (24);
-    b.knob = {strip.getX()+8,y+55,72,68};
-    b.knobLabel = b.knob.withY (b.knob.getBottom()).withHeight (12);
-    b.rack = strip.reduced (8,0).withY (y+135).withHeight (76);
+    // Keep native editable value box but allocate a larger dial above it.
+    // A narrow/tall window cannot steal horizontal room from the right controls.
+    const int size = juce::jlimit (80,104,80+juce::jmin (
+        juce::jmax (0,strip.getHeight()-459)/10, juce::jmax (0,strip.getWidth()-183)/3));
+    b.knob = {strip.getX()+8,y+55,size,size};
+    b.knobLabel = {b.knob.getRight()+6,b.knob.getY(),strip.getRight()-b.knob.getRight()-14,15};
+    b.rackRowHeight = juce::jlimit (18,24,18+juce::jmax (0,strip.getHeight()-459)/60);
+    b.rack = strip.reduced (8,0).withY (b.knob.getBottom()+2).withHeight (22+3*b.rackRowHeight);
     b.well = strip.reduced (8,0).withTop (b.rack.getBottom()+4).withBottom (strip.getBottom()-33);
     b.levelLabel = b.well.reduced (6,0).withY (b.well.getY()+3).withWidth (42).withHeight (14);
     auto lanes = b.well.reduced (7,0).withTop (b.well.getY()+22).withBottom (b.well.getBottom()-6);
@@ -90,7 +96,7 @@ inline bool valid (Rect strip, Rect panel)
         || !contains(strip,b.rack) || !contains(strip,b.well) || !contains(strip,b.bottom)
         || !contains(b.well,b.levelLabel) || !contains(b.well,b.meter)
         || !contains(b.well,b.fader) || !contains(b.fader,b.dualLeft) || !contains(b.fader,b.dualRight)
-        || b.source.intersects(b.knob) || b.knob.intersects(b.rack) || b.knobLabel.intersects(b.rack)
+        || b.source.intersects(b.knob) || b.knob.intersects(b.knobLabel) || b.knob.intersects(b.rack) || b.knobLabel.intersects(b.rack)
         || b.rack.intersects(b.well) || b.well.intersects(b.bottom)
         || b.meter.intersects(b.fader) || b.dualLeft.intersects(b.dualRight)
         || !contains(panel,d.spectrum) || !contains(panel,d.bay)

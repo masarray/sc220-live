@@ -172,7 +172,8 @@ void LucideIconButton::paintButton (juce::Graphics& g, bool highlighted, bool do
 
     const float hover = juce::jlimit (0.0f, 1.0f, hoverMix + (highlighted ? 0.12f : 0.0f));
     const float press = juce::jlimit (0.0f, 1.0f, pressMix + (down ? 0.18f : 0.0f));
-    const bool showSurface = hasEmbeddedLabel || (toggleButton && active)
+    const bool monitorKey = resource == "headphones_svg" && toggleButton;
+    const bool showSurface = monitorKey || hasEmbeddedLabel || (toggleButton && active)
                           || hover > 0.02f || press > 0.02f;
 
     if (showSurface)
@@ -199,7 +200,7 @@ void LucideIconButton::paintButton (juce::Graphics& g, bool highlighted, bool do
     }
 
     const auto drawColour = active ? iconColour : offColour;
-    const float alpha = isEnabled() ? (active ? (0.86f + hover * 0.12f) : (0.52f + hover * 0.08f)) : 0.28f;
+    const float alpha = isEnabled() ? (active ? (0.86f + hover * 0.12f) : ((monitorKey ? 0.86f : 0.52f) + hover * 0.08f)) : 0.28f;
     auto* drawable = active ? activeIcon.get() : inactiveIcon.get();
     auto iconArea = hasEmbeddedLabel
         ? bounds.removeFromRight (bounds.getHeight()).reduced (3.0f)
@@ -216,7 +217,8 @@ void LucideIconButton::paintButton (juce::Graphics& g, bool highlighted, bool do
     }
     const float side = juce::jmin (iconArea.getWidth(), iconArea.getHeight());
     const float size = resource == "settings_svg" ? juce::jmin (21.0f,side-6.0f)
-                   : juce::jmax (1.0f,side*0.58f);
+                   : monitorKey ? juce::jmin (20.0f,side-4.0f)
+                                : juce::jmax (1.0f,side*0.58f);
     const auto iconBounds = juce::Rectangle<float> (size,size).withCentre (iconArea.getCentre());
     const auto iconShift = juce::AffineTransform::translation (0.0f, press * 0.6f);
     if (drawable != nullptr)

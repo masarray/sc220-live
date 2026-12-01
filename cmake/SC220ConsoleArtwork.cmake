@@ -37,6 +37,12 @@ sc220_p5_range(_ui "approved V2 tactile button surface"
 
 ]=])
 
+# Keep both selected and placeholder text legible, including when JUCE
+# updates its internal Label after a new selection or a colour change.
+sc220_p5_once(_ui "neutral high-contrast combo text"
+[=[setColour (juce::ComboBox::textColourId, palette::cyan);]=]
+[=[setColour (juce::ComboBox::textColourId, juce::Colour (0xffd5dfe5));
+        setColour (juce::ComboBox::textWhenNothingSelectedColourId, juce::Colour (0xffa9bac5));]=])
 # Quiet selectors: contrast and arrow define the control; no normal gray outline.
 sc220_p5_range(_ui "quiet selector surface"
 [=[    void drawComboBox (juce::Graphics& g, int width, int height, bool,]=]
@@ -63,7 +69,8 @@ sc220_p5_range(_ui "quiet selector surface"
     void positionComboBoxText (juce::ComboBox& box, juce::Label& label) override
     {
         label.setBounds (6,1,juce::jmax(1,box.getWidth()-25),juce::jmax(1,box.getHeight()-2));
-        label.setFont (getComboBoxFont (box));
+        label.setFont (interMediumFont (11.5f));
+        label.setColour (juce::Label::textColourId, juce::Colour (0xffd5dfe5));
     }
 
 ]=])
@@ -242,6 +249,23 @@ endif()
 math(EXPR _spectrum_len "${_spectrum_end}-${_spectrum_begin}")
 string(SUBSTRING "${_ui}" ${_spectrum_begin} ${_spectrum_len} _spectrum)
 string(REGEX REPLACE "        g[.]drawRoundedRectangle [(]area,[^\n]*[\n]" "" _quiet_spectrum "${_spectrum}")
+# Responsive graph margins and segment gaps; keep the same telemetry and
+# 14-band frequency labels. The former 34px side padding wasted 24% of
+# the compact plot width and fixed 1.7px gaps nearly erased short segments.
+sc220_p5_once(_quiet_spectrum "compact analyzer plot"
+[=[auto graph = area.reduced (34.0f, 26.0f);
+        graph.removeFromBottom (15.0f);]=]
+[=[auto graph = area.reduced (14.0f, 23.0f);
+        graph.removeFromBottom (5.0f);]=])
+sc220_p5_once(_quiet_spectrum "adaptive segment gap"
+[=[constexpr float segmentGap = 1.7f;]=]
+[=[const float segmentGap = juce::jlimit (0.8f, 1.7f, graph.getHeight() / 100.0f);]=])
+sc220_p5_once(_quiet_spectrum "analyzer heading margin"
+[=[area.getX() + 34.0f]=]
+[=[area.getX() + 14.0f]=])
+sc220_p5_once(_quiet_spectrum "analyzer status alignment"
+[=[area.getRight() - 170.0f]=]
+[=[area.getRight() - 150.0f]=])
 string(REPLACE "${_spectrum}" "${_quiet_spectrum}" _ui "${_ui}")
 # Use the available stereo-meter lane instead of dividing by eight,
 # which left most of the lane empty. Calibration and ballistics are unchanged.

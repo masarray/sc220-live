@@ -75,16 +75,15 @@ void SC220MainComponent::drawInputSurface (juce::Graphics& g)
         consoleText (g, "LEVEL", bands.levelLabel, 9.0f,
                      juce::Colour (0xffa7b3bd), juce::Justification::centredLeft);
     }
-    const auto duck = duckAmount.getBounds();
-    consoleText (g, "TRIM", sc220::geometry::input(sc220StripArea).knobLabel,
-                 9.0f, palette::muted, juce::Justification::centred);
-    consoleText (g, "DUCK", sc220::geometry::input(pcStripArea).knobLabel,
-                 9.0f, palette::muted, juce::Justification::centred);
-    consoleText (g, "SC220 KEY", {duck.getRight()+4,duck.getY()+6,pcStripArea.getRight()-duck.getRight()-10,15},
-                 9.0f, palette::muted, juce::Justification::centredLeft);
-    consoleText (g, audioEngine.isDuckingEnabled() ? "AUTO DUCK ON" : "AUTO DUCK OFF",
-                 {duck.getRight()+4,duck.getY()+24,pcStripArea.getRight()-duck.getRight()-10,17},
-                 10.0f, audioEngine.isDuckingEnabled() ? palette::green : palette::muted,
+    const auto micLabel = sc220::geometry::input(sc220StripArea).knobLabel;
+    const auto musicLabel = sc220::geometry::input(pcStripArea).knobLabel;
+    consoleText (g, "INPUT TRIM", micLabel, 11.0f, palette::ink, juce::Justification::centredLeft);
+    consoleText (g, "AUTO DUCK", musicLabel, 11.0f, palette::ink, juce::Justification::centredLeft);
+    consoleText (g, "SC220 KEY", musicLabel.translated(0,20),
+                 10.0f, palette::muted, juce::Justification::centredLeft);
+    consoleText (g, audioEngine.isDuckingEnabled() ? "ON" : "OFF",
+                 musicLabel.translated(0,40), 11.0f,
+                 audioEngine.isDuckingEnabled() ? palette::green : palette::muted,
                  juce::Justification::centredLeft);
     consoleText (g, "PC PLAYBACK", pcStripArea.reduced (8,0).withY (pcStripArea.getBottom()-29).withHeight (22),
                  9.0f, palette::muted, juce::Justification::centred);
@@ -227,7 +226,7 @@ void SC220MainComponent::resized()
     pcSourceBox.setBounds (music.source);
     inputTrim.setBounds (mic.knob);
     duckAmount.setBounds (music.knob);
-    noiseCleanButton.setBounds (mic.knob.getRight()+6,mic.knob.getY()+4,sc220StripArea.getRight()-mic.knob.getRight()-14,24);
+    noiseCleanButton.setBounds (mic.knobLabel.translated(0,18).withHeight(24));
     learnNoiseButton.setBounds (noiseCleanButton.getBounds().translated (0,27));
 
     for (int channel=0; channel<2; ++channel)
@@ -238,7 +237,7 @@ void SC220MainComponent::resized()
         channelRackAreas[c] = rack;
         for (int slot=0; slot<3; ++slot)
         {
-            auto row = rack.reduced (4,0).withY (rack.getY()+16+slot*19).withHeight (18);
+            auto row = rack.reduced (4,0).withY (rack.getY()+16+slot*(bands.rackRowHeight+1)).withHeight (bands.rackRowHeight);
             const auto s = static_cast<size_t> (slot);
             channelInsertMenus[c][s].setBounds (row.removeFromRight (19));
             row.removeFromRight (2);

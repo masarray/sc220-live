@@ -105,8 +105,9 @@ int main (int argc, char** argv)
             for (const auto strip : { sections.mic, sections.music })
             {
                 const auto b = sc220::geometry::input(strip);
-                if (b.fader.getHeight()<180 || b.knob.getWidth()!=72 || b.knob.getHeight()!=68
-                    || b.meter.getWidth()!=32 || b.fader.getWidth()<105) return 34;
+                if (b.fader.getHeight()<180 || b.knob.getWidth()<80 || b.knob.getWidth()!=b.knob.getHeight()
+                    || b.meter.getWidth()!=32 || b.fader.getWidth()<105
+                    || b.knobLabel.getWidth()<64 || b.rackRowHeight<18) return 34;
                 juce::Slider slider;
                 setup (slider, lf, b.fader.getWidth(), b.fader.getHeight());
                 const float fw = float(b.fader.getWidth()), fh = float(b.fader.getHeight());

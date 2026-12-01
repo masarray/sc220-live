@@ -1,0 +1,55 @@
+name: SC220 P25 actual full-window before-after
+on:
+  push:
+    branches: [qa/sc220-p25-full-window-comparison]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screenshot:
+    name: Native full window - ${{ matrix.variant }}
+    runs-on: windows-2022
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: before
+            ref: 8eed48dd5c591b843098014b423b1fc7f9d5c5fa
+          - variant: after
+            ref: a25a1ff9de8ad3f13c69795ad3caa3b6a582aed0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+          path: source
+      - name: Configure actual production source
+        working-directory: source
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DSC220_BUILD_COMMIT=${{ matrix.ref }}"
+      - name: Inject capture into disposable generated app
+        run: python harness/qa/console-gui/inject_full_window_capture.py source/build/generated/sc220-monitor/LiveApplication_BroadcastState.cpp
+      - name: Build only the application target for native capture
+        working-directory: source
+        run: cmake --build build --config Release --target SC220Live --parallel 3
+      - name: Capture actual offline SC220MainComponent
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "source/build/SC220Live_artefacts" -Recurse -Filter "*.exe" -File |
+            Where-Object { $_.FullName -match "\\Release\\" } | Select-Object -First 1
+          if (!$exe) { throw "Missing native executable" }
+          $out = New-Item -ItemType Directory -Path screenshots -Force
+          $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $out.FullName -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Native capture failed: $($p.ExitCode)" }
+          $pngs = @(Get-ChildItem screenshots -Filter "*.png")
+          if ($pngs.Count -ne 4) { throw "Expected four native screenshots" }
+          "Source: ${{ matrix.ref }}; offline; no ASIO/VST initialization; actual SC220MainComponent" | Set-Content screenshots/provenance.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sc220-full-window-${{ matrix.variant }}
+          path: screenshots/
+          if-no-files-found: error

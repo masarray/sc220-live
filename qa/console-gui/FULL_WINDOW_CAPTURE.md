@@ -1,0 +1,4 @@
+# Full-window comparison
+Before: 8eed48dd5c591b843098014b423b1fc7f9d5c5fa (P25 before visual redesign).
+After: a25a1ff9de8ad3f13c69795ad3caa3b6a582aed0 (same P25 engine, original Reverb-SIS knob and revised faders).
+Both builds use actual generated SC220MainComponent with identical offline conditions. The QA workflow modifies only the disposable generated application entry point, not production sources. It does not initialize ASIO, VSTs or streaming; inactive meters, missing devices and empty inserts reflect offline state, not live hardware. Four screenshots per revision: stereo and dual mono, 1280x720 and 1600x900. No installer, release or executable artifact. A fully linked application target is necessary because the real component uses the engine interface directly; this is not a full qualification suite. Reject blank renders. Review only PNG artifacts and compare matching mode/size.

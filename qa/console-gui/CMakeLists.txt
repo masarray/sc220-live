@@ -13,6 +13,7 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 juce_add_binary_data(ConsolePreviewAssets SOURCES
+    "${ROOT}/assets/ui/sc220_mkii_device_alpha.png"
     "${ROOT}/assets/ui/sc220_thumb_mic.svg"
     "${ROOT}/assets/ui/sc220_thumb_music.svg"
     "${ROOT}/assets/ui/sc220_thumb_master.svg"

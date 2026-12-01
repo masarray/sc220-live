@@ -162,13 +162,8 @@ void SC220MainComponent::drawHeader (juce::Graphics& g)
     // Owner-approved front-view asset is already tightly cropped with alpha.
     // This illustration is device identity, not live hardware meter telemetry.
     const bool connected = looksLikeSc220Input (lastStatus.inputDevice) && lastStatus.deviceOpen;
-    if (sc220Image.isValid())
-    {
-        const juce::Graphics::ScopedSaveState save (g);
-        g.setOpacity (connected ? 1.0f : 0.32f);
-        g.drawImageWithin (sc220Image, 143, 3, 106, headerArea.getHeight()-6,
-                           juce::RectanglePlacement::centred, false);
-    }
+    sc220::console::drawDeviceIdentity (g, sc220Image,
+        {143, 3, 106, headerArea.getHeight()-6}, connected);
     consoleStatus (g, {257,0,128,headerArea.getHeight()}, connected,
                    connected ? "SC220 CONNECTED" : "SC220 OFFLINE");
     const bool stable = looksLikeSc220Input (lastStatus.inputDevice) && lastStatus.deviceOpen

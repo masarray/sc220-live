@@ -6,6 +6,20 @@ namespace sc220::console
 {
 namespace reverb = armix::builtin_fx::reverb_ui::graphite;
 
+// Header illustration is device identity, not hardware meter telemetry.
+// Shared with GUI-only qualification, so state and aspect-fit are tested
+// without opening any audio device.
+inline void drawDeviceIdentity (juce::Graphics& g, const juce::Image& image,
+                                juce::Rectangle<int> bounds, bool connected)
+{
+    if (! image.isValid() || bounds.isEmpty()) return;
+    const juce::Graphics::ScopedSaveState save (g);
+    g.setOpacity (connected ? 1.0f : 0.32f);
+    g.drawImageWithin (image, bounds.getX(), bounds.getY(), bounds.getWidth(),
+                       bounds.getHeight(), juce::RectanglePlacement::centred, false);
+}
+
+
 inline const juce::Image& rotaryArtwork()
 {
     return reverb::knobArtwork();

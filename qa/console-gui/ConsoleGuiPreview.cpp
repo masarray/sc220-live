@@ -106,6 +106,40 @@ int main (int argc, char** argv)
                 return 34;
         }
     std::cout << "PASS: 25 shared production layout cases\\n";
+    // Decode the exact embedded production image and test native rendering.
+    const auto device = juce::ImageFileFormat::loadFrom (
+        BinaryData::sc220_mkii_device_alpha_png,
+        BinaryData::sc220_mkii_device_alpha_pngSize);
+    if (!device.isValid() || !device.hasAlphaChannel()
+        || device.getWidth() != 215 || device.getHeight() != 68) return 35;
+    for (int scale : { 1, 2, 3 })
+    {
+        const juce::Rectangle<int> region (4*scale, 3*scale, 106*scale, 36*scale);
+        juce::Image on (juce::Image::ARGB, 114*scale, 42*scale, true, juce::SoftwareImageType());
+        juce::Image off (juce::Image::ARGB, 114*scale, 42*scale, true, juce::SoftwareImageType());
+        { juce::Graphics g (on); sc220::console::drawDeviceIdentity (g, device, region, true); }
+        { juce::Graphics g (off); sc220::console::drawDeviceIdentity (g, device, region, false); }
+        int maxOn = 0, maxOff = 0, visible = 0;
+        auto painted = juce::Rectangle<int>();
+        for (int y=0;y<on.getHeight();++y)
+            for (int x=0;x<on.getWidth();++x)
+            {
+                const int a = on.getPixelAt(x,y).getAlpha(), b = off.getPixelAt(x,y).getAlpha();
+                if (!region.contains(x,y) && (a != 0 || b != 0)) return 36;
+                if (b > a+1) return 37;
+                if (a > 32)
+                {
+                    ++visible;
+                    painted = painted.getUnion ({x,y,1,1});
+                }
+                maxOn = juce::jmax(maxOn,a); maxOff = juce::jmax(maxOff,b);
+            }
+        if (visible < 500*scale*scale || maxOn < 240 || maxOff < 65 || maxOff > 90
+            || painted.getWidth() < 95*scale || painted.getHeight() < 24*scale
+            || painted.getWidth() > 3.5f*painted.getHeight()
+            || painted.getWidth() < 2.8f*painted.getHeight()) return 38;
+    }
+    std::cout << "PASS: production device PNG, aspect-fit, clipping and opacity at 1x/2x/3x\n";
     constexpr int width = 740, height = 590;
     juce::Image image (juce::Image::RGB, width * 2, height * 2, true, juce::SoftwareImageType());
     {
@@ -169,6 +203,11 @@ int main (int argc, char** argv)
                 sc220::buttonArt::draw (g, {0, 0, 142, 28}, style);
                 sc220::buttonArt::drawText (g, button, juce::Font (juce::FontOptions (11.0f)), style);
             }
+        sc220::console::drawDeviceIdentity (g, device, {16,540,106,36}, true);
+        sc220::console::drawDeviceIdentity (g, device, {200,540,106,36}, false);
+        g.setColour (juce::Colour (0xffc4cdd3));
+        g.drawText ("CONNECTED", 124, 540, 76, 36, juce::Justification::centredLeft);
+        g.drawText ("OFFLINE", 310, 540, 100, 36, juce::Justification::centredLeft);
     }
     int dark = 0, light = 0, chromatic = 0;
     for (int y = 0; y < image.getHeight(); y += 4)

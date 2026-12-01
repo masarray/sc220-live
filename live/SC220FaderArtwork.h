@@ -173,12 +173,12 @@ inline void draw (juce::Graphics& g, const juce::Slider& slider,
         .withCentre ({ cap.getCentreX() - 2.1f * scale, cap.getCentreY() - 2.3f * scale });
     g.setColour (juce::Colours::black.withAlpha (0.32f * alpha));
     g.fillRoundedRectangle (body.translated (2.0f, 2.0f), 3.0f);
-    const auto colour = role == Role::mic ? juce::Colour (0xff2367aa)
-                      : role == Role::music ? juce::Colour (0xff187c70)
-                                            : juce::Colour (0xff838480);
+    const auto colour = role == Role::mic ? juce::Colour (0xffc3c7c8)
+                      : role == Role::music ? juce::Colour (0xff286dac)
+                                            : juce::Colour (0xffad3037);
     g.setColour (colour.withAlpha (alpha));
     g.fillRoundedRectangle (body, 3.0f);
-    g.setColour ((role == Role::master ? juce::Colour (0xff17212a) : juce::Colours::white)
+    g.setColour ((role == Role::mic ? juce::Colour (0xff222629) : juce::Colours::white)
                     .withAlpha (0.9f * alpha));
     g.drawHorizontalLine (juce::roundToInt (body.getCentreY()),
                           body.getX() + 3.0f, body.getRight() - 3.0f);

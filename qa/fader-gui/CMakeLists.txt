@@ -14,7 +14,9 @@ else()
 endif()
 include("${ROOT}/cmake/SC220FaderAssets.cmake")
 juce_add_binary_data(FaderPreviewAssets SOURCES ${SC220_FADER_ASSETS}
-    "${ROOT}/assets/ui/sc220_fader_thumb.svg")
+    "${CMAKE_CURRENT_LIST_DIR}/fixtures/preview_before_mic.svg"
+    "${CMAKE_CURRENT_LIST_DIR}/fixtures/preview_before_music.svg"
+    "${CMAKE_CURRENT_LIST_DIR}/fixtures/preview_before_master.svg")
 juce_add_console_app(SC220FaderGuiPreview PRODUCT_NAME "SC220 Fader GUI Preview")
 target_sources(SC220FaderGuiPreview PRIVATE FaderGuiPreview.cpp)
 target_include_directories(SC220FaderGuiPreview PRIVATE "${ROOT}/live")

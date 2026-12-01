@@ -35,18 +35,19 @@ inline float railCentre (float x, float width) noexcept
 
 inline float capHeight (float width, float height) noexcept
 {
-    return juce::jmin (65.5f, width * 0.88f, height * 0.31f);
+    return juce::jmin (65.2f, width * 0.88f, height * 0.31f);
 }
 
 inline juce::Rectangle<float> capBounds (float centreX, float sliderPos,
                                          float width, float height) noexcept
 {
     const float h = capHeight (width, height);
-    const float scale = h / 132.2f;
-    // Painted bounds include the offset shadow; anchor the body/index, not shadow.
-    const float w = 64.8f * scale;
-    return { centreX - w * 0.5f + 2.1f * scale,
-             sliderPos - h * 0.5f + 2.3f * scale, w, h };
+    // Two unfiltered black shadow paths; painted bounds = 67.2 x 132.8.
+    // Anchor the actual body/index, not the union of offset shadows.
+    const float scale = h / 132.8f;
+    const float w = 67.2f * scale;
+    return { centreX - w * 0.5f + 3.3f * scale,
+             sliderPos - h * 0.5f + 2.6f * scale, w, h };
 }
 
 inline void drawTrackAndScale (juce::Graphics& g, const juce::Slider& slider,
@@ -168,11 +169,13 @@ inline void draw (juce::Graphics& g, const juce::Slider& slider,
     }
 
     // A failed asset must never remove the visible slider or its position mark.
-    const float scale = cap.getHeight() / 132.2f;
+    const float scale = cap.getHeight() / 132.8f;
     const auto body = juce::Rectangle<float> (60.6f * scale, 127.6f * scale)
-        .withCentre ({ cap.getCentreX() - 2.1f * scale, cap.getCentreY() - 2.3f * scale });
+        .withCentre ({ cap.getCentreX() - 3.3f * scale, cap.getCentreY() - 2.6f * scale });
+    g.setColour (juce::Colours::black.withAlpha (0.22f * alpha));
+    g.fillRoundedRectangle (body.translated (6.6f * scale, 5.2f * scale), 4.5f * scale);
     g.setColour (juce::Colours::black.withAlpha (0.32f * alpha));
-    g.fillRoundedRectangle (body.translated (2.0f, 2.0f), 3.0f);
+    g.fillRoundedRectangle (body.translated (3.1f * scale, 2.4f * scale), 4.5f * scale);
     const auto colour = role == Role::mic ? juce::Colour (0xffc3c7c8)
                       : role == Role::music ? juce::Colour (0xff286dac)
                                             : juce::Colour (0xffad3037);

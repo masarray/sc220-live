@@ -16,31 +16,32 @@ void setup (juce::Slider& slider, PreviewLookAndFeel& lf, int width, int height)
     slider.setBounds (0, 0, width, height);
 }
 
+const juce::Drawable* beforeArtwork (sc220::fader::Role role)
+{
+    using sc220::fader::Role;
+    static const auto mic = juce::Drawable::createFromImageData (
+        BinaryData::preview_before_mic_svg, BinaryData::preview_before_mic_svgSize);
+    static const auto music = juce::Drawable::createFromImageData (
+        BinaryData::preview_before_music_svg, BinaryData::preview_before_music_svgSize);
+    static const auto master = juce::Drawable::createFromImageData (
+        BinaryData::preview_before_master_svg, BinaryData::preview_before_master_svgSize);
+    return role == Role::mic ? mic.get() : role == Role::music ? music.get() : master.get();
+}
+
 void previousSurface (juce::Graphics& g, juce::Slider& slider, float pos)
 {
-    const float w = static_cast<float> (slider.getWidth());
-    const float h = static_cast<float> (slider.getHeight());
-    const float cx = w * 0.5f;
-    const juce::Rectangle<float> track (cx - 5.0f, 12.0f, 10.0f, h - 24.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.16f));
-    g.fillRoundedRectangle (track.expanded (2.0f, 1.0f), 4.5f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff050606), track.getX(), track.getY(),
-        juce::Colour (0xff242625), track.getRight(), track.getY(), false));
-    g.fillRoundedRectangle (track, 3.6f);
-    g.setColour (juce::Colours::white.withAlpha (0.10f));
-    g.drawVerticalLine (juce::roundToInt (cx), track.getY() + 3.0f, track.getBottom() - 3.0f);
-    g.setFont (juce::Font (juce::FontOptions (9.5f)));
-    for (int db : { 12, 6, 0, -6, -18, -30, -42, -60 })
-    {
-        const float y = 18.0f + (12.0f - static_cast<float> (db)) / 72.0f * (h - 36.0f);
-        const bool major = db == 0 || db == -60;
-        g.setColour (juce::Colour (db == 0 ? 0xffedf3f6 : 0xff84919a).withAlpha (major ? 0.88f : 0.66f));
-        g.drawLine (cx + 9.0f, y, cx + (major ? 17.0f : 14.0f), y, major ? 1.0f : 0.7f);
-        g.drawText ((db > 0 ? "+" : "") + juce::String (db), juce::roundToInt (cx + 20.0f),
-                    juce::roundToInt (y - 7.0f), 28, 14, juce::Justification::centredLeft);
-    }
-    constexpr float s = 65.5f / 132.2f;
-    sc220::fader::draw (g, slider, { cx - 20.0f + 2.1f * s, pos - 32.75f + 2.3f * s, 40.0f, 65.5f }, 1.0f);
+    using namespace sc220::fader;
+    const auto w = static_cast<float> (slider.getWidth());
+    const auto h = static_cast<float> (slider.getHeight());
+    const auto cx = railCentre (0.0f, w);
+    drawTrackAndScale (g, slider, cx, 0.0f, 0.0f, w, h, 1.0f,
+                       juce::Font (juce::FontOptions (9.0f)));
+    const float capH = juce::jmin (65.5f, w * 0.88f, h * 0.31f);
+    const float s = capH / 132.2f, capW = 64.8f * s;
+    if (const auto* before = beforeArtwork (getRole (slider)))
+        before->drawWithin (g, { cx - capW * 0.5f + 2.1f * s,
+                                pos - capH * 0.5f + 2.3f * s, capW, capH },
+                            juce::RectanglePlacement::centred, 1.0f);
 }
 }
 
@@ -53,6 +54,7 @@ int main (int argc, char** argv)
     const char* labels[] { "MIC / SC220", "MUSIC / PC AUDIO", "MASTER / STREAM" };
     if (! artwork (Role::mic) || ! artwork (Role::music) || ! artwork (Role::master)) return 1;
     if (artwork (Role::mic) != artwork (Role::mic)) return 2;
+    for (const auto role : roles) if (! beforeArtwork (role)) return 8;
     // Verify actual native value positions and full painted thumb at all travel limits.
     for (int w : { 46, 60, 68 })
         for (int h : { 158, 190, 240 })
@@ -74,7 +76,10 @@ int main (int argc, char** argv)
         }
 
     constexpr int width = 560, height = 570;
-    juce::Image image (juce::Image::RGB, width * 2, height * 2, true);
+    // Deterministic CPU-backed image; destroy the graphics context before
+    // reading pixels or encoding PNG (avoid deferred native GPU drawing).
+    juce::Image image (juce::Image::RGB, width * 2, height * 2, true, juce::SoftwareImageType());
+    {
     juce::Graphics g (image);
     g.addTransform (juce::AffineTransform::scale (2.0f));
     g.fillAll (juce::Colour (0xff10151a));
@@ -82,7 +87,7 @@ int main (int argc, char** argv)
     {
         g.setColour (juce::Colour (0xffedf3f6));
         g.setFont (juce::Font (juce::FontOptions (12.0f)));
-        g.drawText (row == 0 ? "BEFORE: THUMB ONLY" : "AFTER: FULL FADER", 12, row * 285, 530, 20,
+        g.drawText (row == 0 ? "BEFORE: STRAIGHT BODY" : "AFTER: RAISED SHADOW", 12, row * 285, 530, 20,
                     juce::Justification::centredLeft);
         for (int col = 0; col < 3; ++col)
         {
@@ -114,6 +119,23 @@ int main (int argc, char** argv)
             }
             slider.setLookAndFeel (nullptr);
         }
+    }
+    }
+    // A successful encoder and a non-empty file do not prove a valid render.
+    // Reject black/blank/single-colour PNGs using a sparse pixel-content check.
+    int dark = 0, light = 0, chromatic = 0;
+    for (int y = 0; y < image.getHeight(); y += 4)
+        for (int x = 0; x < image.getWidth(); x += 4)
+        {
+            const auto p = image.getPixelAt (x, y);
+            if (p.getBrightness() < 0.18f) ++dark;
+            if (p.getBrightness() > 0.60f) ++light;
+            if (p.getSaturation() > 0.40f && p.getBrightness() > 0.30f) ++chromatic;
+        }
+    if (dark < 100 || light < 100 || chromatic < 30)
+    {
+        std::cerr << "Invalid GUI render content: " << dark << "," << light << "," << chromatic << "\n";
+        return 9;
     }
     const auto output = juce::File::getCurrentWorkingDirectory().getChildFile (
         argc > 1 ? juce::String::fromUTF8 (argv[1]) : juce::String ("fader-before-after.png"));

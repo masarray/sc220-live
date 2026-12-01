@@ -102,7 +102,7 @@ int main (int argc, char** argv)
             const juce::Rectangle<int> panel (stripW*2+20,49,juce::roundToInt(total*0.343f),height);
             if (!sc220::geometry::valid (strip,panel)) return 33;
             const auto b = sc220::geometry::input(strip);
-            if (b.fader.getHeight()<165 || b.knob.getWidth()!=64 || b.knob.getHeight()!=60)
+            if (b.fader.getHeight()<180 || b.knob.getWidth()!=64 || b.knob.getHeight()!=60)
                 return 34;
         }
     std::cout << "PASS: 25 shared production layout cases\\n";

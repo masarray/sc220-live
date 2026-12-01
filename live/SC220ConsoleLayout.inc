@@ -194,7 +194,7 @@ void SC220MainComponent::drawFooter (juce::Graphics& g)
 
     auto row = footerArea.reduced (10,0);
     const auto path = row.removeFromLeft (juce::roundToInt (row.getWidth()*0.40f));
-    consoleText (g, "MIC + MUSIC  >  INSERT FX  >  DSP  >  OUTPUT", path, 9.0f,
+    consoleText (g, "MIC + MUSIC  >  INSERT FX  >  DSP  >  OUTPUT", path, 10.0f,
                  palette::muted, juce::Justification::centredLeft);
     const bool streaming = ! audioEngine.isOutputMuted();
     const juce::String broadcastState = ! streaming ? "BC OFF"
@@ -206,7 +206,7 @@ void SC220MainComponent::drawFooter (juce::Graphics& g)
     const auto health = "ASIO " + latency + "  CPU " + juce::String (lastStatus.cpuPercent, 1)
         + "%  XRUN " + juce::String (lastStatus.callbackDeadlineMisses)
         + "  " + broadcastState + "  DROP " + juce::String (lastStatus.broadcastOverflows);
-    consoleText (g, health, row, 9.0f, streaming && ! lastStatus.broadcastRunning ? palette::amber : palette::ink,
+    consoleText (g, health, row, 10.0f, streaming && ! lastStatus.broadcastRunning ? palette::amber : palette::ink,
                  juce::Justification::centredRight);
 }
 

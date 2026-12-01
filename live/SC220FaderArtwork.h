@@ -71,7 +71,7 @@ inline void drawTrackAndScale (juce::Graphics& g, const juce::Slider& slider,
     const bool compact = width < 48.0f;
     const float s = juce::jmin (width / 120.0f, 0.55f);
     const float outerWidth = juce::jlimit (4.0f, 8.0f, width * 0.135f);
-    const float extension = capHeight (width, height) * 0.24f;
+    const float extension = capHeight (width, height) * 0.42f;
     const float railTop = juce::jmax (y + 2.0f, top - extension);
     const float railBottom = juce::jmin (y + height - 2.0f, bottom + extension);
     const juce::Rectangle<float> outer (centreX - outerWidth * 0.5f, railTop,
@@ -94,9 +94,9 @@ inline void drawTrackAndScale (juce::Graphics& g, const juce::Slider& slider,
     const float majorOuter = compact ? width * 0.44f : juce::jmin (18.0f, width * 0.27f);
     const float majorInner = outerWidth * 0.5f + 1.5f;
     const float minorInner = juce::jmax (majorInner, majorOuter - 4.0f);
-    const float labelX = centreX + majorOuter + 1.5f;
+    const float labelX = centreX + juce::jmax (majorOuter, capHeight (width, height) * 0.29f) + 2.0f;
     const float labelWidth = juce::jmax (0.0f, x + width - labelX);
-    const float fontSize = width >= 55.0f ? 8.5f : 7.2f;
+    const float fontSize = width >= 55.0f ? 10.0f : 8.5f;
     font.setHeight (fontSize);
     g.setFont (font);
 
@@ -128,7 +128,7 @@ inline void drawTrackAndScale (juce::Graphics& g, const juce::Slider& slider,
             if (std::abs (position - labelPositions[i]) < fontSize + 3.0f) fits = false;
         if (! fits) continue;
         labelPositions[labelCount++] = position;
-        g.setColour (juce::Colour (db == 0 ? 0xffedf3f6 : 0xff9a9a9a).withAlpha (alpha));
+        g.setColour (juce::Colour (db == 0 ? 0xffedf3f6 : 0xffb2bac0).withAlpha (alpha));
         g.drawFittedText ((db > 0 ? "+" : "") + juce::String (db),
                           juce::Rectangle<float> (labelX, position - 6.0f, labelWidth, 12.0f)
                               .toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);

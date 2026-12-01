@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <array>
+#include <cstdlib>
 namespace sc220::geometry
 {
 using Rect = juce::Rectangle<int>;
@@ -20,8 +21,8 @@ inline Sections sections (Rect body)
     s.master = body;
     auto input = s.input;
     s.mic = input.removeFromLeft ((input.getWidth()-gap)/2);
-    input.removeFromLeft (gap);
-    s.music = input;
+    // The odd pixel belongs to the gutter, not to either channel strip.
+    s.music = input.removeFromRight (s.mic.getWidth());
     return s;
 }
 struct InputBands
@@ -55,6 +56,27 @@ inline InputBands input (Rect strip)
     b.bottom = strip.reduced (8,0).withY (strip.getBottom()-28).withHeight (21);
     return b;
 }
+struct OutputBands
+{
+    Rect loudness, stream, monitor, meter, fader, mute;
+};
+inline OutputBands output (Rect master, Rect referenceMeter)
+{
+    OutputBands b;
+    const int loudH = juce::jlimit (92,126,juce::roundToInt (master.getHeight()*0.20f));
+    b.loudness = master.reduced (10,0).withY (master.getY()+34).withHeight (loudH);
+    auto buses = master.reduced (12,0).withTop (b.loudness.getBottom()+33)
+                     .withBottom (master.getBottom()-10);
+    b.stream = buses.removeFromLeft ((buses.getWidth()-10)/2);
+    buses.removeFromLeft (10);
+    b.monitor = buses;
+    // All three meters share precisely the same vertical span and width.
+    b.meter = referenceMeter.withX (b.stream.getX()+1);
+    b.fader = {b.meter.getRight()+5,b.meter.getY(),
+               b.stream.getRight()-b.meter.getRight()-6,b.meter.getHeight()};
+    b.mute = b.stream.withY (master.getBottom()-35).withHeight (22);
+    return b;
+}
 struct DspBands
 {
     Rect spectrum, bay, heading, preset, power;
@@ -72,19 +94,18 @@ inline DspBands dsp (Rect panel)
     row.removeFromRight (5);
     b.preset = row;
     auto bank = b.bay.reduced (7,0).withTop (row.getBottom()+4).withBottom (b.bay.getBottom()-3);
-    auto upper = bank.removeFromTop ((bank.getHeight()-4)/2);
-    bank.removeFromTop (4);
-    const auto lower = bank;
-    const int size = juce::jmax (1,juce::jmin (118,upper.getWidth()/3-8,
-                                              juce::jmin (upper.getHeight(),lower.getHeight())-34));
-    for (int i=0;i<5;++i)
-    {
-        const auto r = i<3 ? upper : lower;
-        const int count = i<3 ? 3 : 2, index = i<3 ? i : i-3;
-        const int cell = r.getWidth()/count;
-        b.knobs[static_cast<size_t>(i)] = {r.getX()+index*cell+(cell-size)/2,
-                                           r.getY()+17+(r.getHeight()-34-size)/2,size,size};
-    }
+    // Equal diameter; four corners and a true center. Reserve both
+    // caption bands and a horizontal gap between the three columns.
+    const int size = juce::jmax (1,juce::jmin (118,(bank.getWidth()-16)/3,
+                                              (bank.getHeight()-38)/2));
+    const int left = bank.getX()+4, right = bank.getRight()-4-size;
+    const int top = bank.getY()+17, bottom = bank.getBottom()-17-size;
+    const int middleX = bank.getCentreX()-size/2;
+    const int middleY = bank.getCentreY()-size/2;
+    // Keep index-to-parameter mapping: Enhance, Bass, Treble, Body, Stereo.
+    b.knobs = {{ {middleX,middleY,size,size}, {left,top,size,size},
+                 {right,top,size,size}, {left,bottom,size,size},
+                 {right,bottom,size,size} }};
     return b;
 }
 inline bool valid (Rect strip, Rect panel)
@@ -110,6 +131,15 @@ inline bool valid (Rect strip, Rect panel)
             || label.intersects(d.preset) || label.intersects(d.power)
             || k.getWidth()!=d.knobs[0].getWidth()) return false;
     }
+    const auto& k = d.knobs;
+    if (k[1].getX()!=k[3].getX() || k[2].getX()!=k[4].getX()
+        || k[1].getY()!=k[2].getY() || k[3].getY()!=k[4].getY()
+        || std::abs (2*k[0].getCentreX()-k[1].getCentreX()-k[2].getCentreX())>1
+        || std::abs (2*k[0].getCentreY()-k[1].getCentreY()-k[3].getCentreY())>1)
+        return false;
+    for (size_t i=0;i<k.size();++i)
+        for (size_t j=i+1;j<k.size();++j)
+            if (k[i].expanded(0,17).intersects(k[j].expanded(0,17))) return false;
     return true;
 }
 }

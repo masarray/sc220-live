@@ -266,20 +266,15 @@ void SC220MainComponent::resized()
     for (size_t i=0; i<macroKnobs.size(); ++i)
         macroKnobs[i].setBounds (dsp.knobs[i]);
 
-    const int loudH = juce::jlimit (92,126,juce::roundToInt (masterArea.getHeight()*0.20f));
-    loudnessDisplay->setBounds (masterArea.reduced (10,0).withY (masterArea.getY()+34).withHeight (loudH));
-    auto buses = masterArea.reduced (12,0).withTop (loudnessDisplay->getBottom()+33)
-                             .withBottom (masterArea.getBottom()-10);
-    auto stream = buses.removeFromLeft ((buses.getWidth()-10)/2);
-    buses.removeFromLeft (10);
-    auto monitor = buses;
+    const auto out = sc220::geometry::output (masterArea, mic.meter);
+    loudnessDisplay->setBounds (out.loudness);
+    const auto stream = out.stream;
+    const auto monitor = out.monitor;
     outputBox.setBounds (stream.withHeight (25));
     monitorOutputBox.setBounds (monitor.withHeight (25));
-    const int masterY = outputBox.getBottom()+28;
-    const int masterH = masterArea.getBottom()-49-masterY;
-    streamMeter->setBounds (stream.getX()+1,masterY,27,masterH);
-    streamFader.setBounds (stream.getX()+32,masterY,stream.getWidth()-33,masterH);
-    streamMute.setBounds (stream.withY (masterArea.getBottom()-35).withHeight (22));
+    streamMeter->setBounds (out.meter);
+    streamFader.setBounds (out.fader);
+    streamMute.setBounds (out.mute);
     monitorPowerButton.setBounds (monitor.getCentreX()-16,monitor.getY()+30,32,26);
     const int monitorSize = juce::jmin (108,monitor.getWidth()-6,monitor.getHeight()-151);
     monitorKnob.setBounds (monitor.getCentreX()-monitorSize/2,monitorPowerButton.getBottom()+16,

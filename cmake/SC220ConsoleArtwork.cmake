@@ -1,7 +1,7 @@
 # Final presentation boundary on P25. Older generators keep their original
 # guards and layout anchors; only the final UI translation unit is affected.
 file(READ "${SC220_UI_MONITOR_GENERATED_SOURCE}" _ui)
-string(PREPEND _ui "#include \"SC220ConsoleArtwork.h\"\n#include \"SC220ButtonArtwork.h\"\n#include \"SC220ConsoleGeometry.h\"\n")
+string(PREPEND _ui "#include \"SC220ConsoleArtwork.h\"\n#include \"SC220ButtonArtwork.h\"\n#include \"SC220ConsoleGeometry.h\"\n#include \"SC220MeterArtwork.h\"\n")
 
 # Replace the fixed 34px inset with the exact same geometry used by artwork
 # and the standalone JUCE test. No change to value law or drag semantics.
@@ -41,8 +41,7 @@ sc220_p5_range(_ui "approved V2 tactile button surface"
 # updates its internal Label after a new selection or a colour change.
 sc220_p5_once(_ui "neutral high-contrast combo text"
 [=[setColour (juce::ComboBox::textColourId, palette::cyan);]=]
-[=[setColour (juce::ComboBox::textColourId, juce::Colour (0xffd5dfe5));
-        setColour (juce::ComboBox::textWhenNothingSelectedColourId, juce::Colour (0xffa9bac5));]=])
+[=[setColour (juce::ComboBox::textColourId, juce::Colour (0xffd5dfe5));]=])
 # Quiet selectors: contrast and arrow define the control; no normal gray outline.
 sc220_p5_range(_ui "quiet selector surface"
 [=[    void drawComboBox (juce::Graphics& g, int width, int height, bool,]=]
@@ -267,8 +266,8 @@ sc220_p5_once(_quiet_spectrum "analyzer status alignment"
 [=[area.getRight() - 170.0f]=]
 [=[area.getRight() - 150.0f]=])
 string(REPLACE "${_spectrum}" "${_quiet_spectrum}" _ui "${_ui}")
-# Use the available stereo-meter lane instead of dividing by eight,
-# which left most of the lane empty. Calibration and ballistics are unchanged.
+# Replace painting only; leave StereoMeter::setLevels and its readings intact.
+# Single shared renderer for production and native GUI-only tests.
 string(FIND "${_ui}" "class SC220MainComponent::StereoMeter" _meter_start)
 string(FIND "${_ui}" "class SC220MainComponent::LiveSpectrumDisplay" _meter_end)
 if(_meter_start LESS 0 OR _meter_end LESS _meter_start)
@@ -276,11 +275,19 @@ if(_meter_start LESS 0 OR _meter_end LESS _meter_start)
 endif()
 math(EXPR _meter_len "${_meter_end}-${_meter_start}")
 string(SUBSTRING "${_ui}" ${_meter_start} ${_meter_len} _meter)
-string(REGEX MATCH "const int barWidth =[^;]+;" _meter_width "${_meter}")
-if(_meter_width STREQUAL "")
-    message(FATAL_ERROR "Stereo meter bar width anchor missing")
-endif()
-string(REPLACE "${_meter_width}" "const int barWidth = juce::jlimit (5, 13, (area.getWidth()-4)/2);" _wider_meter "${_meter}")
-string(REPLACE "${_meter}" "${_wider_meter}" _ui "${_ui}")
+set(_portrait_meter "${_meter}")
+sc220_p5_range(_portrait_meter "shared portrait stereo LED renderer"
+[=[    void paint (juce::Graphics& g) override]=]
+[=[    float left = -120.0f;]=]
+[=[    void paint (juce::Graphics& g) override
+    {
+        sc220::meter::draw (g, getLocalBounds(), left, right,
+                            interFont (8.0f, true), palette::muted,
+                            palette::green, palette::amber, palette::red);
+    }
+
+private:
+]=])
+string(REPLACE "${_meter}" "${_portrait_meter}" _ui "${_ui}")
 file(WRITE "${SC220_UI_MONITOR_GENERATED_SOURCE}" "${_ui}")
 message(STATUS "SC220 P25 console: straight colored caps, native calibrated rail, Graphite Ice rotary, six FX intact")

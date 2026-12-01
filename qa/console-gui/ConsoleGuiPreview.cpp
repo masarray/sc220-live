@@ -1,6 +1,7 @@
 #include "SC220ConsoleArtwork.h"
 #include "SC220ButtonArtwork.h"
 #include "SC220ConsoleGeometry.h"
+#include "SC220MeterArtwork.h"
 #include <iostream>
 
 struct PreviewLF : juce::LookAndFeel_V4
@@ -102,6 +103,43 @@ int main (int argc, char** argv)
                 || sections.mic.intersects(sections.music)
                 || sections.input.intersects(sections.signature)
                 || sections.signature.intersects(sections.master)) return 33;
+            const auto mic = sc220::geometry::input(sections.mic);
+            const auto music = sc220::geometry::input(sections.music);
+            const auto output = sc220::geometry::output(sections.master,mic.meter);
+            if (mic.meter.getSize()!=music.meter.getSize()
+                || mic.meter.getSize()!=output.meter.getSize()
+                || mic.meter.getY()!=music.meter.getY() || mic.meter.getY()!=output.meter.getY()
+                || !output.stream.contains(output.meter) || !output.stream.contains(output.fader)
+                || output.meter.intersects(output.fader) || output.meter.intersects(output.mute)
+                || output.meter.intersects(output.stream.withHeight(25))) return 43;
+            const juce::Rectangle<int> local(0,0,mic.meter.getWidth(),mic.meter.getHeight());
+            const auto led = sc220::meter::geometry(local);
+            if (led.count<12 || led.width<4.0f) return 44;
+            for (int ch=0;ch<2;++ch)
+                for (int i=0;i<led.count;++i)
+                {
+                    const auto cell=led.cell(ch,i);
+                    if (!local.toFloat().contains(cell)
+                        || std::abs(cell.getHeight()-2.0f*cell.getWidth())>0.001f
+                        || (i>0 && cell.intersects(led.cell(ch,i-1)))
+                        || (ch==1 && cell.intersects(led.cell(0,i)))) return 45;
+                }
+            // Draw equal signals through the same production renderer at all
+            // three actual sizes; identical pixels are required.
+            const auto renderMeter = [] (juce::Rectangle<int> r)
+            {
+                juce::Image im(juce::Image::ARGB,r.getWidth(),r.getHeight(),true,juce::SoftwareImageType());
+                juce::Graphics gr(im);
+                sc220::meter::draw(gr,im.getBounds(),-9.0f,-3.0f,
+                    juce::Font(juce::FontOptions(8.0f)),juce::Colour(0xffabb8c0),
+                    juce::Colour(0xff55d96b),juce::Colour(0xffffa41f),juce::Colour(0xffff5f66));
+                return im;
+            };
+            const auto m0=renderMeter(mic.meter),m1=renderMeter(music.meter),m2=renderMeter(output.meter);
+            for(int y=0;y<m0.getHeight();++y)
+                for(int x=0;x<m0.getWidth();++x)
+                    if(m0.getPixelAt(x,y)!=m1.getPixelAt(x,y)
+                       || m0.getPixelAt(x,y)!=m2.getPixelAt(x,y)) return 46;
             for (const auto strip : { sections.mic, sections.music })
             {
                 const auto b = sc220::geometry::input(strip);
@@ -125,7 +163,7 @@ int main (int argc, char** argv)
                 slider.setLookAndFeel(nullptr);
             }
         }
-    std::cout << "PASS: 25 shared production layout cases\\n";
+    std::cout << "PASS: 25 shared production layout, quincunx symmetry and identical portrait LED meter cases\\n";
     // Decode the exact embedded production image and test native rendering.
     const auto device = juce::ImageFileFormat::loadFrom (
         BinaryData::sc220_mkii_device_alpha_png,

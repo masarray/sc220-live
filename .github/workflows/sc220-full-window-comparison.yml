@@ -14,10 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - variant: before
-            ref: 8eed48dd5c591b843098014b423b1fc7f9d5c5fa
           - variant: after
-            ref: a25a1ff9de8ad3f13c69795ad3caa3b6a582aed0
+            ref: 5b91b2c660eb1076faf56f138c2b6bebeaff5805
     steps:
       - uses: actions/checkout@v4
         with:

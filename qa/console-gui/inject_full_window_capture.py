@@ -23,10 +23,16 @@ capture = r'''
                 component.setVisible (true);
                 component.setUiActive (false);
                 component.refreshAllControls();
-                for (const int width : { 1280, 1600 })
+                for (const int width : { 960, 1280, 1600 })
                 {
-                    const int height = width == 1280 ? 720 : 900;
+                    const int height = width == 960 ? 540 : width == 1280 ? 720 : 900;
                     component.setSize (width, height);
+                    // Inspect real visible child bounds, including both input modes.
+                    for (auto* child : component.getChildren())
+                        if (child->isVisible() && !child->getBounds().isEmpty()
+                            && !component.getLocalBounds().contains (child->getBounds()))
+                        { result = 24; break; }
+                    if (result != 0) break;
                     juce::Image image (juce::Image::RGB, width, height, true,
                                        juce::SoftwareImageType());
                     {

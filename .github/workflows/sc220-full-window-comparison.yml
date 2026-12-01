@@ -15,7 +15,7 @@ jobs:
       matrix:
         include:
           - variant: after
-            ref: 5b91b2c660eb1076faf56f138c2b6bebeaff5805
+            ref: 3931c418ac4e9fbb46351d0548793185e03abd06
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,7 +44,7 @@ jobs:
           $p = Start-Process -FilePath $exe.FullName -WorkingDirectory $out.FullName -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Native capture failed: $($p.ExitCode)" }
           $pngs = @(Get-ChildItem screenshots -Filter "*.png")
-          if ($pngs.Count -ne 4) { throw "Expected four native screenshots" }
+          if ($pngs.Count -ne 6) { throw "Expected six native screenshots" }
           "Source: ${{ matrix.ref }}; offline; no ASIO/VST initialization; actual SC220MainComponent" | Set-Content screenshots/provenance.txt
       - uses: actions/upload-artifact@v4
         with:

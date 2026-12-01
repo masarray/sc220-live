@@ -115,7 +115,7 @@ inline void draw (juce::Graphics& g, juce::Rectangle<float> area, const Style& s
         d->drawWithin (g, area, juce::RectanglePlacement::stretchToFit, 1.0f);
     else
     {
-        g.setColour (juce::Colour (s.ivory ? 0xffdce1de : 0xff51595c)
+        g.setColour (juce::Colour (s.ivory ? 0xff818d90 : 0xff333d43)
                          .withAlpha (s.enabled ? 1.0f : 0.43f));
         g.fillRoundedRectangle (area.reduced (1.5f), 2.0f);
     }
@@ -166,7 +166,7 @@ inline Style styleFor (juce::Button& button, bool hover, bool down)
     const bool live = label == "GO LIVE" || label == "LIVE";
     const bool mute = label == "MUTE" || label == "MUTED";
     Style s;
-    s.ivory = live || mute;
+    s.ivory = live; // Muted silver only for the primary transport action.
     s.enabled = button.isEnabled();
     s.active = slot || power ? fxActive : !menu && button.getToggleState();
     s.pressed = down && s.enabled;
@@ -189,14 +189,16 @@ inline void drawText (juce::Graphics& g, juce::TextButton& button, juce::Font fo
 {
     const auto& props = button.getProperties();
     const bool power = static_cast<bool> (props["sc220FxPower"]);
-    auto ink = juce::Colour (s.ivory ? 0xff263035 : 0xfff1f3f3);
+    auto ink = juce::Colour (s.ivory ? 0xff11191e : 0xfff1f3f3);
     if (power && s.active) ink = juce::Colour (0xffbdf7ff);
+    const auto label = button.getButtonText();
+    if (s.active && (label == "MUTE" || label == "MUTED"))
+        ink = juce::Colour (0xfff18b85);
     g.setColour (ink.withAlpha (s.enabled ? 1.0f : 0.45f));
     g.setFont (font);
     auto r = button.getLocalBounds().reduced (s.fxSlot ? 9 : 3, 2);
     if (s.lamp && button.getWidth() >= 46) r.removeFromRight (8);
     if (s.pressed) r.translate (0, 1);
-    else r.translate (0, -1);
     g.drawFittedText (button.getButtonText(), r,
                       s.fxSlot ? juce::Justification::centredLeft : juce::Justification::centred, 1, 0.82f);
 }

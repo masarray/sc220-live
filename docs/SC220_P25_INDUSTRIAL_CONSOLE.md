@@ -29,3 +29,6 @@ Owner requested a complete change of the main application composition rather tha
 
 ## Tactile V2 button integration
 Owner-approved raised molded keycap SVGs: graphite default, ivory for LIVE and MUTE. Adapt only widths of the approved geometry through a bounded message-thread Drawable cache, with separate state lamp for active/bypassed/empty, green/amber LIVE, red pulsing MUTE. Preserve native button callbacks, keyboard focus, pressed state, FX independent power/name/menu, disabled controls and fonts. Combo boxes and custom window layout are unchanged. GUI-only qualification decodes 40 combinations and renders button states using the same painter as production. Full-window visual check remains required. No merge/release.
+
+## Low-profile V3 tactile hierarchy
+Owner feedback: V2 buttons visually overwhelm rotary knobs. Local native C++ prototype validates reduced sidewall (0.95 vs 2.1 SVG units), chamfer (0.65 vs 1.15), shadow (20 vs 32% normal), dark satin cap and muted silver LIVE only. MUTE retains red status lamp and red active text; no audio or layout changes. Port the same geometry and colors to the production button SVGs and shared painter. Reverb-SIS and fader renderers unchanged. Native JUCE qualification remains required before merge/release.

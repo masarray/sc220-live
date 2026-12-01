@@ -68,3 +68,7 @@ notices do not automatically resolve every potential combined-work/copyright
 issue. Before stable or commercial redistribution, obtain a documented
 licensing determination/exception as appropriate. This integration is for
 explicitly labelled engineering preview and hardware testing only.
+
+## Reverb-SIS rotary renderer (development integration only)
+
+`live/ReverbSisGraphiteSkin.h` originates from ArSonMix commit cc1e1b3fda62e3e5e1ea16a955424381c01f300b, blob 86575a1ae0ede7565533fafd2fe1762e1d0d7990, SPDX AGPL-3.0-only. The body, lighting equations, LED geometry and pointer drawing are preserved; a knob-only cache accessor avoids constructing the unrelated faceplate. Source: https://github.com/masarray/arsonmix/blob/cc1e1b3fda62e3e5e1ea16a955424381c01f300b/engine/builtin_fx/ReverbSisGraphiteSkin.h . This direct source integration is distinct from independently loaded VST3 bundles. Do not distribute a proprietary combined binary until the rights holder has documented the applicable licence/exception or the combined work satisfies applicable terms. No release authorization is implied by the development change.

@@ -19,8 +19,47 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI init;
     using namespace sc220::fader;
     PreviewLF lf;
-    if (! sc220::console::rotaryArtwork()
-        || sc220::console::rotaryArtwork() != sc220::console::rotaryArtwork()) return 1;
+    const auto& art = sc220::console::rotaryArtwork();
+    if (! art.isValid() || art.getWidth() != 480 || art.getHeight() != 444
+        || &art != &sc220::console::rotaryArtwork()) return 1;
+    // Direct native reference vs production adapter, at compact/hero sizes
+    // and actual value endpoints. Check all pixels, not just PNG existence.
+    for (int size : { 46, 70, 92, 108, 190 })
+        for (float value : { 0.0f, 0.5f, 1.0f })
+        {
+            juce::Image actual (juce::Image::RGB, size * 2, size * 2, true, juce::SoftwareImageType());
+            juce::Image expected (juce::Image::RGB, size * 2, size * 2, true, juce::SoftwareImageType());
+            constexpr float start = -0.75f * juce::MathConstants<float>::pi;
+            constexpr float end = 0.75f * juce::MathConstants<float>::pi;
+            const bool hero = sc220::console::useHero (size, size);
+            const float scale = sc220::console::rotaryScale (size, size, hero);
+            {
+                juce::Graphics g (actual);
+                g.fillAll (juce::Colour (0xff1d252d));
+                g.addTransform (juce::AffineTransform::scale (2.0f));
+                sc220::console::drawRotary (g, 0, 0, size, size, value, start, end, true);
+            }
+            {
+                juce::Graphics g (expected);
+                g.fillAll (juce::Colour (0xff1d252d));
+                g.addTransform (juce::AffineTransform::scale (2.0f));
+                g.addTransform (juce::AffineTransform::scale (scale).translated (size * 0.5f, size * 0.5f));
+                sc220::console::reverb::drawKnob (g, 0.0f, 0.0f, hero, value, start, end);
+            }
+            int nonBackground = 0;
+            for (int y = 0; y < actual.getHeight(); ++y)
+                for (int x = 0; x < actual.getWidth(); ++x)
+                {
+                    const auto pixel = actual.getPixelAt (x, y);
+                    if (pixel != expected.getPixelAt (x, y)) return 8;
+                    if (pixel != juce::Colour (0xff1d252d)) ++nonBackground;
+                    if ((x == 0 || y == 0 || x == actual.getWidth() - 1
+                        || y == actual.getHeight() - 1) && pixel != juce::Colour (0xff1d252d))
+                        return 9;
+                }
+            if (nonBackground < size * size / 4) return 10;
+        }
+    std::cout << "PASS: 15 native direct-render parity and clipping cases\\n";
     for (const auto role : { Role::mic, Role::music, Role::master })
         if (! artwork (role)) return 2;
     for (int w : { 35, 54, 60, 68 })
@@ -48,7 +87,7 @@ int main (int argc, char** argv)
         g.fillAll (juce::Colour (0xff10151a));
         g.setColour (juce::Colour (0xffe8eef2));
         g.setFont (juce::Font (juce::FontOptions (12.0f)));
-        g.drawText ("P25  /  PRODUCTION ARTWORK COMPONENT PREVIEW", 12, 8, 716, 22,
+        g.drawText ("P25  /  ORIGINAL REVERB-SIS ROTARY", 12, 8, 716, 22,
                     juce::Justification::centredLeft);
         const Role roles[] { Role::mic, Role::mic, Role::mic, Role::music, Role::master };
         const char* names[] { "MIC", "CH1", "CH2", "MUSIC", "MASTER" };

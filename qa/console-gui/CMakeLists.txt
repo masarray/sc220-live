@@ -15,8 +15,7 @@ endif()
 juce_add_binary_data(ConsolePreviewAssets SOURCES
     "${ROOT}/assets/ui/sc220_thumb_mic.svg"
     "${ROOT}/assets/ui/sc220_thumb_music.svg"
-    "${ROOT}/assets/ui/sc220_thumb_master.svg"
-    "${ROOT}/assets/ui/sc220_knob_graphite.svg")
+    "${ROOT}/assets/ui/sc220_thumb_master.svg")
 juce_add_console_app(SC220ConsoleGuiPreview PRODUCT_NAME "SC220 Console Artwork Preview")
 target_sources(SC220ConsoleGuiPreview PRIVATE ConsoleGuiPreview.cpp)
 target_include_directories(SC220ConsoleGuiPreview PRIVATE "${ROOT}/live")

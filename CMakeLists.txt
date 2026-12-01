@@ -86,7 +86,6 @@ juce_add_binary_data(SC220LiveAssets
         assets/ui/sc220_thumb_mic.svg
         assets/ui/sc220_thumb_music.svg
         assets/ui/sc220_thumb_master.svg
-        assets/ui/sc220_knob_graphite.svg
         assets/ui/favicon-96x96.png
         assets/ui/favicon-512x512.png
         assets/fonts/inter_regular.ttf

@@ -32,7 +32,7 @@ void consoleTitle (juce::Graphics& g, juce::Rectangle<int> area,
     g.setColour (accent);
     g.fillRoundedRectangle (float (area.getX() + 10), float (area.getY() + 7), 3.0f, 13.0f, 1.0f);
     consoleText (g, title, area.withTrimmedLeft (20).withTrimmedRight (8).withHeight (24),
-                 10.5f, juce::Colour (0xffe8eef2), juce::Justification::centredLeft);
+                 13.0f, juce::Colour (0xffe8eef2), juce::Justification::centredLeft);
 
 }
 void consoleStatus (juce::Graphics& g, juce::Rectangle<int> row, bool ready, const juce::String& text)
@@ -53,20 +53,20 @@ void consoleGain (juce::Graphics& g, const juce::Slider& slider, bool compact = 
 
 void SC220MainComponent::drawInputSurface (juce::Graphics& g)
 {
-    const bool connected = looksLikeSc220Input (lastStatus.inputDevice);
+    const bool connected = looksLikeSc220Input (lastStatus.inputDevice) && lastStatus.deviceOpen;
     const bool stereo = audioEngine.getInputChannelMode() == 2;
     for (int channel = 0; channel < 2; ++channel)
     {
         const auto strip = channel == 0 ? sc220StripArea : pcStripArea;
         consolePlate (g, strip);
-        consoleTitle (g, strip, channel == 0 ? "01  /  MIC / SC220" : "02  /  MUSIC / PC",
+        consoleTitle (g, strip.withWidth (91), channel == 0 ? "MIC" : "MUSIC",
                       juce::Colour (channel == 0 ? 0xffe3e5e3 : 0xff579bd1));
-        const auto status = strip.reduced (10, 0).withY (strip.getY() + 24).withHeight (16);
+        const auto status = strip.withTrimmedLeft (93).withTrimmedRight (7).withHeight (24);
         if (channel == 0)
-            consoleStatus (g, status, connected, connected ? "SC220 INPUT READY" : "SC220 NOT DETECTED");
+            consoleStatus (g, status, connected, connected ? "READY" : "OFFLINE");
         else
             consoleStatus (g, status, lastStatus.pcLoopbackRunning, lastStatus.pcLoopbackRunning
-                           ? "WINDOWS LOOPBACK ACTIVE" : "PC CAPTURE NOT READY");
+                           ? "CAPTURE" : "OFFLINE");
         const auto bands = sc220::geometry::input (strip);
         consoleInset (g, bands.rack);
         consoleText (g, "INSERT FX", bands.rack.reduced (6,0).withHeight (15),
@@ -105,7 +105,7 @@ void SC220MainComponent::drawInputSurface (juce::Graphics& g)
 void SC220MainComponent::drawSignatureSurface (juce::Graphics& g)
 {
     consolePlate (g, signatureArea);
-    consoleTitle (g, signatureArea, "03  /  SIGNATURE / PROCESSING", palette::cyan);
+    consoleTitle (g, signatureArea, "SIGNATURE DSP", palette::cyan);
     const auto bands = sc220::geometry::dsp (signatureArea);
     consoleInset (g, bands.bay);
     consoleText (g, "SMART ENHANCER / ARSONKUPIK", bands.heading,
@@ -116,7 +116,7 @@ void SC220MainComponent::drawSignatureSurface (juce::Graphics& g)
         const auto& knob = macroKnobs[i];
         const auto bounds = knob.getBounds();
         consoleText (g, labels[i], bounds.withY (bounds.getY() - 17).withHeight (16),
-                     10.0f, juce::Colour (0xffbfcbd2), juce::Justification::centred);
+                     11.0f, juce::Colour (0xffbfcbd2), juce::Justification::centred);
         consoleText (g, juce::String (knob.getValue(), 0) + "%",
                      bounds.withY (bounds.getBottom() + 1).withHeight (16),
                      11.0f, palette::cyan, juce::Justification::centred);
@@ -126,7 +126,7 @@ void SC220MainComponent::drawSignatureSurface (juce::Graphics& g)
 void SC220MainComponent::drawMasterSurface (juce::Graphics& g)
 {
     consolePlate (g, masterArea);
-    consoleTitle (g, masterArea, "04  /  MASTER / OUTPUT", juce::Colour (0xffd85254));
+    consoleTitle (g, masterArea, "MASTER / OUTPUT", juce::Colour (0xffd85254));
     consoleInset (g, masterArea.reduced (9, 0).withTop (masterArea.getY() + 31)
                         .withBottom (loudnessDisplay->getBottom() + 3));
     const auto stream = outputBox.getBounds();
@@ -202,17 +202,12 @@ void SC220MainComponent::drawFooter (juce::Graphics& g)
 // SC220_LAYOUT_RESIZE
 void SC220MainComponent::resized()
 {
-    auto body = getLocalBounds();
-    headerArea = body.removeFromTop (42);
-    footerArea = body.removeFromBottom (25);
-    body = body.reduced (8,7);
-    const int gap = 6;
-    const int total = body.getWidth()-2*gap;
-    inputArea = body.removeFromLeft (juce::roundToInt (total*0.371f));
-    body.removeFromLeft (gap);
-    signatureArea = body.removeFromLeft (juce::roundToInt (total*0.343f));
-    body.removeFromLeft (gap);
-    masterArea = body;
+    const auto sections = sc220::geometry::sections (getLocalBounds());
+    headerArea = sections.header;
+    footerArea = sections.footer;
+    inputArea = sections.input;
+    signatureArea = sections.signature;
+    masterArea = sections.master;
 
     const int cy = headerArea.getCentreY();
     closeButton.setBounds (getWidth()-34,cy-12,24,24);
@@ -221,10 +216,8 @@ void SC220MainComponent::resized()
     settingsButton.setBounds (getWidth()-140,cy-15,34,30);
     goLiveButton.setBounds (getWidth()-238,cy-13,90,26);
 
-    auto input = inputArea;
-    sc220StripArea = input.removeFromLeft ((input.getWidth()-gap)/2);
-    input.removeFromLeft (gap);
-    pcStripArea = input;
+    sc220StripArea = sections.mic;
+    pcStripArea = sections.music;
     const auto mic = sc220::geometry::input (sc220StripArea);
     const auto music = sc220::geometry::input (pcStripArea);
     auto mode = mic.source;
@@ -234,8 +227,8 @@ void SC220MainComponent::resized()
     pcSourceBox.setBounds (music.source);
     inputTrim.setBounds (mic.knob);
     duckAmount.setBounds (music.knob);
-    noiseCleanButton.setBounds (sc220StripArea.getX()+78,mic.knob.getY()+3,sc220StripArea.getWidth()-86,22);
-    learnNoiseButton.setBounds (noiseCleanButton.getBounds().translated (0,25));
+    noiseCleanButton.setBounds (mic.knob.getRight()+6,mic.knob.getY()+4,sc220StripArea.getRight()-mic.knob.getRight()-14,24);
+    learnNoiseButton.setBounds (noiseCleanButton.getBounds().translated (0,27));
 
     for (int channel=0; channel<2; ++channel)
     {
@@ -285,12 +278,12 @@ void SC220MainComponent::resized()
     monitorOutputBox.setBounds (monitor.withHeight (25));
     const int masterY = outputBox.getBottom()+28;
     const int masterH = masterArea.getBottom()-49-masterY;
-    streamMeter->setBounds (stream.getX()+1,masterY,19,masterH);
-    streamFader.setBounds (stream.getX()+24,masterY,stream.getWidth()-25,masterH);
+    streamMeter->setBounds (stream.getX()+1,masterY,27,masterH);
+    streamFader.setBounds (stream.getX()+32,masterY,stream.getWidth()-33,masterH);
     streamMute.setBounds (stream.withY (masterArea.getBottom()-35).withHeight (22));
-    monitorPowerButton.setBounds (monitor.withY (monitor.getY()+30).withHeight (22));
+    monitorPowerButton.setBounds (monitor.getCentreX()-16,monitor.getY()+30,32,26);
     const int monitorSize = juce::jmin (108,monitor.getWidth()-6,monitor.getHeight()-151);
-    monitorKnob.setBounds (monitor.getCentreX()-monitorSize/2,monitorPowerButton.getBottom()+20,
+    monitorKnob.setBounds (monitor.getCentreX()-monitorSize/2,monitorPowerButton.getBottom()+16,
                            monitorSize,monitorSize);
     programMonitorButton.setBounds (monitor.withY (monitorKnob.getBottom()+7).withHeight (22));
     musicCueButton.setBounds (monitor.withY (programMonitorButton.getBottom()+4).withHeight (22));

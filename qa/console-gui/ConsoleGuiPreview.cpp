@@ -96,14 +96,33 @@ int main (int argc, char** argv)
     for (const int w : { 960, 1080, 1280, 1600, 1760 })
         for (const int h : { 540, 600, 720, 900, 1080 })
         {
-            const int total = w-16-12, height = h-42-25-14;
-            const int stripW = (juce::roundToInt(total*0.371f)-6)/2;
-            const juce::Rectangle<int> strip (8,49,stripW,height);
-            const juce::Rectangle<int> panel (stripW*2+20,49,juce::roundToInt(total*0.343f),height);
-            if (!sc220::geometry::valid (strip,panel)) return 33;
-            const auto b = sc220::geometry::input(strip);
-            if (b.fader.getHeight()<180 || b.knob.getWidth()!=64 || b.knob.getHeight()!=60)
-                return 34;
+            const auto sections = sc220::geometry::sections ({0,0,w,h});
+            if (!sc220::geometry::valid (sections.mic,sections.signature)
+                || !sc220::geometry::valid (sections.music,sections.signature)
+                || sections.mic.intersects(sections.music)
+                || sections.input.intersects(sections.signature)
+                || sections.signature.intersects(sections.master)) return 33;
+            for (const auto strip : { sections.mic, sections.music })
+            {
+                const auto b = sc220::geometry::input(strip);
+                if (b.fader.getHeight()<180 || b.knob.getWidth()!=72 || b.knob.getHeight()!=68
+                    || b.meter.getWidth()!=32 || b.fader.getWidth()<105) return 34;
+                juce::Slider slider;
+                setup (slider, lf, b.fader.getWidth(), b.fader.getHeight());
+                const float fw = float(b.fader.getWidth()), fh = float(b.fader.getHeight());
+                if (sc220::fader::capWidth(fw,fh)<39.0f) return 39;
+                const float cx = railCentre(0,fw);
+                const float low = slider.getPositionOfValue(-60.0);
+                const float high = slider.getPositionOfValue(12.0);
+                if (low-high < fh*0.59f) return 40;
+                for (const float y : {high,low})
+                {
+                    const auto cap = capBounds(cx,y,fw,fh);
+                    if (!slider.getLocalBounds().toFloat().contains(cap)) return 41;
+                    if (cap.getRight()+17.0f > fw) return 42;
+                }
+                slider.setLookAndFeel(nullptr);
+            }
         }
     std::cout << "PASS: 25 shared production layout cases\\n";
     // Decode the exact embedded production image and test native rendering.

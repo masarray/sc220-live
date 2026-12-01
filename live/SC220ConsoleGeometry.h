@@ -4,6 +4,26 @@
 namespace sc220::geometry
 {
 using Rect = juce::Rectangle<int>;
+struct Sections { Rect header, footer, input, mic, music, signature, master; };
+inline Sections sections (Rect body)
+{
+    Sections s;
+    s.header = body.removeFromTop (42);
+    s.footer = body.removeFromBottom (25);
+    body = body.reduced (8,7);
+    constexpr int gap = 6;
+    const int total = body.getWidth()-2*gap;
+    s.input = body.removeFromLeft (juce::roundToInt (total*0.40f));
+    body.removeFromLeft (gap);
+    s.signature = body.removeFromLeft (juce::roundToInt (total*0.32f));
+    body.removeFromLeft (gap);
+    s.master = body;
+    auto input = s.input;
+    s.mic = input.removeFromLeft ((input.getWidth()-gap)/2);
+    input.removeFromLeft (gap);
+    s.music = input;
+    return s;
+}
 struct InputBands
 {
     Rect source, knob, knobLabel, rack, well, levelLabel, meter, fader, dualLeft, dualRight, bottom;
@@ -12,14 +32,14 @@ inline InputBands input (Rect strip)
 {
     const int y = strip.getY();
     InputBands b;
-    b.source = strip.reduced (8, 0).withY (y+41).withHeight (22);
-    b.knob = {strip.getX()+8,y+65,64,60};
+    b.source = strip.reduced (8, 0).withY (y+29).withHeight (24);
+    b.knob = {strip.getX()+8,y+55,72,68};
     b.knobLabel = b.knob.withY (b.knob.getBottom()).withHeight (12);
-    b.rack = strip.reduced (8,0).withY (y+137).withHeight (76);
+    b.rack = strip.reduced (8,0).withY (y+135).withHeight (76);
     b.well = strip.reduced (8,0).withTop (b.rack.getBottom()+4).withBottom (strip.getBottom()-33);
     b.levelLabel = b.well.reduced (6,0).withY (b.well.getY()+3).withWidth (42).withHeight (14);
     auto lanes = b.well.reduced (7,0).withTop (b.well.getY()+22).withBottom (b.well.getBottom()-6);
-    b.meter = lanes.removeFromLeft (26);
+    b.meter = lanes.removeFromLeft (32);
     lanes.removeFromLeft (7);
     b.fader = lanes;
     auto dual = lanes.withTrimmedBottom (10);
@@ -37,7 +57,7 @@ struct DspBands
 inline DspBands dsp (Rect panel)
 {
     DspBands b;
-    const int graphH = juce::jlimit (130,300,juce::roundToInt (panel.getHeight()*0.30f));
+    const int graphH = juce::jlimit (116,280,juce::roundToInt (panel.getHeight()*0.26f));
     b.spectrum = panel.reduced (8,0).withY (panel.getY()+29).withHeight (graphH);
     b.bay = panel.reduced (8,0).withTop (b.spectrum.getBottom()+7).withBottom (panel.getBottom()-8);
     b.heading = b.bay.reduced (7,0).withY (b.bay.getY()+2).withHeight (17);
@@ -70,7 +90,7 @@ inline bool valid (Rect strip, Rect panel)
         || !contains(strip,b.rack) || !contains(strip,b.well) || !contains(strip,b.bottom)
         || !contains(b.well,b.levelLabel) || !contains(b.well,b.meter)
         || !contains(b.well,b.fader) || !contains(b.fader,b.dualLeft) || !contains(b.fader,b.dualRight)
-        || b.knob.intersects(b.rack) || b.knobLabel.intersects(b.rack)
+        || b.source.intersects(b.knob) || b.knob.intersects(b.rack) || b.knobLabel.intersects(b.rack)
         || b.rack.intersects(b.well) || b.well.intersects(b.bottom)
         || b.meter.intersects(b.fader) || b.dualLeft.intersects(b.dualRight)
         || !contains(panel,d.spectrum) || !contains(panel,d.bay)

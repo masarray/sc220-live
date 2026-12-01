@@ -35,7 +35,7 @@ inline float railCentre (float x, float width) noexcept
 
 inline float capHeight (float width, float height) noexcept
 {
-    return juce::jmin (68.0f, width * 1.30f, height * 0.35f);
+    return juce::jmin (74.0f, width * 1.30f, height * 0.36f);
 }
 
 // JUCE's slider layout subtracts this radius on BOTH ends of travel.
@@ -47,6 +47,13 @@ inline int thumbRadius (const juce::Slider& slider) noexcept
         capHeight (float (slider.getWidth()), float (slider.getHeight())) * 0.52f)) + 1);
 }
 
+// Give the single-channel cap a more substantial molded body while
+// preserving the compact dual-mono asset and the native vertical travel.
+inline float capWidth (float width, float height) noexcept
+{
+    return capHeight (width, height) * (67.2f / 132.8f) * (width >= 70.0f ? 1.23f : 1.0f);
+}
+
 inline juce::Rectangle<float> capBounds (float centreX, float sliderPos,
                                          float width, float height) noexcept
 {
@@ -54,8 +61,8 @@ inline juce::Rectangle<float> capBounds (float centreX, float sliderPos,
     // Two unfiltered black shadow paths; painted bounds = 67.2 x 132.8.
     // Anchor the actual body/index, not the union of offset shadows.
     const float scale = h / 132.8f;
-    const float w = 67.2f * scale;
-    return { centreX - w * 0.5f + 3.3f * scale,
+    const float w = capWidth (width, height);
+    return { centreX - w * 0.5f + 3.3f * w / 67.2f,
              sliderPos - h * 0.5f + 2.6f * scale, w, h };
 }
 
@@ -94,7 +101,7 @@ inline void drawTrackAndScale (juce::Graphics& g, const juce::Slider& slider,
     const float majorOuter = compact ? width * 0.44f : juce::jmin (18.0f, width * 0.27f);
     const float majorInner = outerWidth * 0.5f + 1.5f;
     const float minorInner = juce::jmax (majorInner, majorOuter - 4.0f);
-    const float labelX = centreX + juce::jmax (majorOuter, capHeight (width, height) * 0.29f) + 2.0f;
+    const float labelX = centreX + juce::jmax (majorOuter, capWidth (width, height) * 0.55f) + 2.0f;
     const float labelWidth = juce::jmax (0.0f, x + width - labelX);
     const float fontSize = width >= 55.0f ? 10.0f : 8.5f;
     font.setHeight (fontSize);
@@ -177,18 +184,19 @@ inline void draw (juce::Graphics& g, const juce::Slider& slider,
     const auto role = getRole (slider);
     if (const auto* faderThumb = artwork (role))
     {
-        faderThumb->drawWithin (g, cap, juce::RectanglePlacement::centred, alpha);
+        faderThumb->drawWithin (g, cap, juce::RectanglePlacement::stretchToFit, alpha);
         return;
     }
 
     // A failed asset must never remove the visible slider or its position mark.
     const float scale = cap.getHeight() / 132.8f;
-    const auto body = juce::Rectangle<float> (60.6f * scale, 127.6f * scale)
-        .withCentre ({ cap.getCentreX() - 3.3f * scale, cap.getCentreY() - 2.6f * scale });
+    const float sx = cap.getWidth() / 67.2f;
+    const auto body = juce::Rectangle<float> (60.6f * sx, 127.6f * scale)
+        .withCentre ({ cap.getCentreX() - 3.3f * sx, cap.getCentreY() - 2.6f * scale });
     g.setColour (juce::Colours::black.withAlpha (0.22f * alpha));
-    g.fillRoundedRectangle (body.translated (6.6f * scale, 5.2f * scale), 4.5f * scale);
+    g.fillRoundedRectangle (body.translated (6.6f * sx, 5.2f * scale), 4.5f * scale);
     g.setColour (juce::Colours::black.withAlpha (0.32f * alpha));
-    g.fillRoundedRectangle (body.translated (3.1f * scale, 2.4f * scale), 4.5f * scale);
+    g.fillRoundedRectangle (body.translated (3.1f * sx, 2.4f * scale), 4.5f * scale);
     const auto colour = role == Role::mic ? juce::Colour (0xffc3c7c8)
                       : role == Role::music ? juce::Colour (0xff286dac)
                                             : juce::Colour (0xffad3037);

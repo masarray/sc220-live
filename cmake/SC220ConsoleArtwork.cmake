@@ -89,9 +89,78 @@ endif()
 string(SUBSTRING "${_console_layout}" 0 ${_layout_split} _console_paint)
 string(SUBSTRING "${_console_layout}" ${_layout_split} -1 _console_resize)
 sc220_p5_range(_ui "complete console surface"
-[=[void SC220MainComponent::drawInputSurface (juce::Graphics& g)]=]
-[=[void SC220MainComponent::drawFooter (juce::Graphics& g)]=]
+[=[void SC220MainComponent::drawHeader (juce::Graphics& g)]=]
+[=[void SC220MainComponent::resized()]=]
 "${_console_paint}")
+# Replace only the view of loudness; retain P3/P22 telemetry authority.
+sc220_p5_range(_ui "compact numeric programme loudness"
+[=[class SC220MainComponent::LoudnessDisplay final : public juce::Component]=]
+[=[SC220MainComponent::SC220MainComponent]=]
+[=[class SC220MainComponent::LoudnessDisplay final : public juce::Component
+{
+public:
+    void setReading (float nextIntegrated, float nextMomentary, float nextTruePeak,
+                     float nextElapsedSeconds, bool nextReady)
+    {
+        integratedLufs = nextIntegrated;
+        momentaryLufs = nextMomentary;
+        truePeak = nextTruePeak;
+        elapsedSeconds = nextElapsedSeconds;
+        ready = nextReady;
+        repaint();
+    }
+    void paint (juce::Graphics& g) override
+    {
+        const auto area = getLocalBounds().reduced (6,3);
+        const bool programmeActive = std::isfinite (momentaryLufs) && momentaryLufs > -70.0f;
+        const auto number = [] (float v) { return std::isfinite (v) && v > -100.0f
+            ? juce::String (v,1) : juce::String ("--"); };
+        g.setColour (palette::muted);
+        g.setFont (interFont (9.0f,true));
+        g.drawFittedText ("PROGRAM LOUDNESS", area.withHeight (15),juce::Justification::centredLeft,1);
+        const auto left = area.withWidth (area.getWidth()*53/100);
+        const auto right = area.withTrimmedLeft (left.getWidth());
+        g.setColour (palette::ink);
+        g.setFont (interFont (26.0f,true));
+        g.drawFittedText (programmeActive ? number (momentaryLufs) : juce::String ("--"),
+                          left.withY (area.getY()+16).withHeight (32),juce::Justification::centredLeft,1);
+        g.setColour (palette::muted);
+        g.setFont (interFont (10.0f));
+        g.drawFittedText ("LUFS-M",left.withY (area.getY()+48).withHeight (14),juce::Justification::centredLeft,1);
+        g.drawFittedText (number (integratedLufs)+" LUFS-I",right.withY(area.getY()+20).withHeight(18),
+                          juce::Justification::centredLeft,1);
+        g.setColour (truePeak > -1.0f ? palette::amber : palette::ink);
+        g.drawFittedText (number (truePeak)+" dBTP",right.withY(area.getY()+40).withHeight(18),
+                          juce::Justification::centredLeft,1);
+        if (! programmeActive)
+        {
+            g.setColour (palette::muted);
+            g.setFont (interFont (8.5f));
+            g.drawFittedText (elapsedSeconds < 0.4f && !ready ? "CALIBRATING" : "PROGRAM SILENCE",
+                area.withY(area.getBottom()-19).withHeight(12),juce::Justification::centredLeft,1);
+        }
+        const float level = programmeActive ? juce::jlimit(0.0f,1.0f,(momentaryLufs+36.0f)/30.0f) : 0.0f;
+        const float step = float(area.getWidth())/24.0f;
+        for (int i=0;i<24;++i)
+        {
+            const auto colour = i>=20 ? palette::red : i>=15 ? palette::amber : palette::green;
+            g.setColour (colour.withAlpha (programmeActive && float(i)/24.0f < level ? 0.92f : 0.16f));
+            g.fillRect (float(area.getX())+i*step,float(area.getBottom()-5),step-2.0f,5.0f);
+        }
+    }
+private:
+    float integratedLufs=-120.0f, momentaryLufs=-120.0f, truePeak=-120.0f, elapsedSeconds=0.0f;
+    bool ready=false;
+};
+
+]=])
+# Startup uses the same compact minimum as the actual layout; larger windows
+# stay supported. No application lifecycle changes.
+file(READ "${SC220_APP_GENERATED_SOURCE}" _compact_app)
+sc220_p5_once(_compact_app "compact console minimum" "setResizeLimits (1080, 680, 1760, 1080)" "setResizeLimits (960, 540, 1760, 1080)")
+sc220_p5_once(_compact_app "compact console startup" "centreWithSize (1280, 720)" "centreWithSize (960, 540)")
+file(WRITE "${SC220_APP_GENERATED_SOURCE}" "${_compact_app}")
+
 # Refuse to overwrite any non-layout methods that a later generator adds.
 string(FIND "${_ui}" "void SC220MainComponent::resized()" _resize_begin)
 string(SUBSTRING "${_ui}" ${_resize_begin} -1 _resize_tail)

@@ -32,3 +32,6 @@ Owner-approved raised molded keycap SVGs: graphite default, ivory for LIVE and M
 
 ## Low-profile V3 tactile hierarchy
 Owner feedback: V2 buttons visually overwhelm rotary knobs. Local native C++ prototype validates reduced sidewall (0.95 vs 2.1 SVG units), chamfer (0.65 vs 1.15), shadow (20 vs 32% normal), dark satin cap and muted silver LIVE only. MUTE retains red status lamp and red active text; no audio or layout changes. Port the same geometry and colors to the production button SVGs and shared painter. Reverb-SIS and fader renderers unchanged. Native JUCE qualification remains required before merge/release.
+
+## Compact native closure batch
+Port the approved 960x540 local composition to actual JUCE: startup/minimum 960x540, full-width six FX slots, compact trim/duck, long fader wells, 3+2 Reverb-SIS macros, numeric LUFS-M/I/dBTP using unchanged P3/P22 readings, separate broadcast and monitor, compact truthful header/footer. Small active buttons keep a restrained state cue; V3 relief, fader and Reverb-SIS artwork preserved. This is a native layout implementation, not a scale transform or mockup. Full-window captures and interaction checks remain qualification gates.

@@ -36,11 +36,11 @@ void consoleTitle (juce::Graphics& g, juce::Rectangle<int> area,
                    const juce::String& title, juce::Colour accent)
 {
     g.setColour (accent);
-    g.fillRoundedRectangle (float (area.getX() + 10), float (area.getY() + 8), 3.0f, 15.0f, 1.0f);
-    consoleText (g, title, area.withTrimmedLeft (20).withTrimmedRight (8).withHeight (31),
-                 11.5f, juce::Colour (0xffe8eef2), juce::Justification::centredLeft);
+    g.fillRoundedRectangle (float (area.getX() + 10), float (area.getY() + 7), 3.0f, 13.0f, 1.0f);
+    consoleText (g, title, area.withTrimmedLeft (20).withTrimmedRight (8).withHeight (27),
+                 10.5f, juce::Colour (0xffe8eef2), juce::Justification::centredLeft);
     g.setColour (juce::Colour (0xff39434a));
-    g.drawHorizontalLine (area.getY() + 31, float (area.getX() + 8), float (area.getRight() - 8));
+    g.drawHorizontalLine (area.getY() + 27, float (area.getX() + 8), float (area.getRight() - 8));
 }
 void consoleStatus (juce::Graphics& g, juce::Rectangle<int> row, bool ready, const juce::String& text)
 {
@@ -68,7 +68,7 @@ void SC220MainComponent::drawInputSurface (juce::Graphics& g)
         consolePlate (g, strip);
         consoleTitle (g, strip, channel == 0 ? "01  /  MIC · SC220" : "02  /  MUSIC · PC",
                       juce::Colour (channel == 0 ? 0xffe3e5e3 : 0xff579bd1));
-        const auto status = strip.reduced (10, 0).withY (strip.getY() + 34).withHeight (19);
+        const auto status = strip.reduced (10, 0).withY (strip.getY() + 29).withHeight (17);
         if (channel == 0)
             consoleStatus (g, status, connected, connected ? "SC220 INPUT READY" : "SC220 NOT DETECTED");
         else
@@ -77,34 +77,29 @@ void SC220MainComponent::drawInputSurface (juce::Graphics& g)
         const auto rack = channelRackAreas[static_cast<size_t> (channel)];
         consoleInset (g, rack);
         consoleText (g, channel == 0 ? "VOICE INSERTS" : "MUSIC INSERTS",
-                     rack.reduced (8, 0).withHeight (23), 10.0f, juce::Colour (0xffc4cdd3),
+                     rack.reduced (6, 0).withHeight (18), 10.0f, juce::Colour (0xffc4cdd3),
                      juce::Justification::centredLeft);
         g.setColour (juce::Colour (0xff34424a));
-        g.drawHorizontalLine (rack.getY() + 23, float (rack.getX() + 6), float (rack.getRight() - 6));
+        g.drawHorizontalLine (rack.getY() + 18, float (rack.getX() + 6), float (rack.getRight() - 6));
         const auto fader = channel == 0 ? sc220Fader.getBounds() : pcFader.getBounds();
         // The full-height meter/fader well is intentionally below the rack.
         consoleInset (g, strip.reduced (9, 0).withTop (fader.getY() - 24)
-                          .withBottom (strip.getBottom() - 38));
-        consoleText (g, "LEVEL", strip.reduced (11, 0).withY (rack.getBottom() + 4).withHeight (16),
+                          .withBottom (strip.getBottom() - 34));
+        consoleText (g, "LEVEL", strip.reduced (11, 0).withY (rack.getBottom() + 3).withHeight (14),
                      9.0f, juce::Colour (0xffa7b3bd), juce::Justification::centredLeft);
     }
     const auto trim = inputTrim.getBounds();
     const auto duck = duckAmount.getBounds();
-    consoleText (g, "INPUT TRIM", {trim.getRight()+6,trim.getY()+6,sc220StripArea.getRight()-trim.getRight()-14,18},
-                 10.0f, juce::Colour (0xffd0d8dd), juce::Justification::centredLeft);
-    if (sc220Image.isValid())
-    {
-        g.setOpacity (connected ? 0.95f : 0.40f);
-        g.drawImageWithin (sc220Image, trim.getRight()+6, trim.getY()+24,
-                           juce::jmax (1, sc220StripArea.getRight()-trim.getRight()-14), 33,
-                           juce::RectanglePlacement::centred, false);
-        g.setOpacity (1.0f);
-    }
-    consoleText (g, "AUTO DUCK", {duck.getRight()+6,duck.getY()+8,pcStripArea.getRight()-duck.getRight()-14,18},
-                 10.0f, juce::Colour (0xffd0d8dd), juce::Justification::centredLeft);
-    consoleText (g, "SC220 KEY", {duck.getRight()+6,duck.getY()+28,pcStripArea.getRight()-duck.getRight()-14,18},
-                 9.0f, audioEngine.isDuckingEnabled() ? palette::green : palette::muted,
+    consoleText (g, "TRIM", trim.withY (trim.getBottom() + 1).withHeight (13),
+                 9.0f, palette::muted, juce::Justification::centred);
+    consoleText (g, "SC220 KEY", {duck.getRight()+4,duck.getY()+6,pcStripArea.getRight()-duck.getRight()-10,15},
+                 9.0f, palette::muted, juce::Justification::centredLeft);
+    consoleText (g, audioEngine.isDuckingEnabled() ? "AUTO DUCK ON" : "AUTO DUCK OFF",
+                 {duck.getRight()+4,duck.getY()+24,pcStripArea.getRight()-duck.getRight()-10,17},
+                 10.0f, audioEngine.isDuckingEnabled() ? palette::green : palette::muted,
                  juce::Justification::centredLeft);
+    consoleText (g, "PC PLAYBACK", pcStripArea.reduced (8,0).withY (pcStripArea.getBottom()-29).withHeight (22),
+                 9.0f, palette::muted, juce::Justification::centred);
     if (stereo)
         consoleGain (g, sc220Fader);
     else
@@ -124,13 +119,13 @@ void SC220MainComponent::drawSignatureSurface (juce::Graphics& g)
     consolePlate (g, signatureArea);
     consoleTitle (g, signatureArea, "03  /  SIGNATURE · PROCESSING", palette::cyan);
     consoleInset (g, spectrumDisplay->getBounds().expanded (3));
-    const auto bay = signatureArea.reduced (9, 0).withTop (spectrumDisplay->getBottom() + 12)
+    const auto bay = signatureArea.reduced (9, 0).withTop (spectrumDisplay->getBottom() + 8)
                        .withBottom (signatureArea.getBottom() - 9);
     consoleInset (g, bay);
-    consoleText (g, "SMART ENHANCER  /  ARSONKUPIK", bay.reduced (8, 0).withHeight (23),
+    consoleText (g, "SMART ENHANCER  /  ARSONKUPIK", bay.reduced (8, 0).withHeight (19),
                  10.5f, juce::Colour (0xffdce5e9), juce::Justification::centredLeft);
     g.setColour (juce::Colour (0xff3c474d));
-    g.drawHorizontalLine (presetBox.getBottom() + 8, float (bay.getX() + 8), float (bay.getRight() - 8));
+    g.drawHorizontalLine (presetBox.getBottom() + 5, float (bay.getX() + 8), float (bay.getRight() - 8));
     const char* labels[] { "ENHANCE", "BASS", "TREBLE", "BODY", "STEREO" };
     for (size_t i = 0; i < macroKnobs.size(); ++i)
     {
@@ -148,12 +143,12 @@ void SC220MainComponent::drawMasterSurface (juce::Graphics& g)
 {
     consolePlate (g, masterArea);
     consoleTitle (g, masterArea, "04  /  MASTER · OUTPUT", juce::Colour (0xffd85254));
-    consoleInset (g, masterArea.reduced (9, 0).withTop (masterArea.getY() + 39)
-                        .withBottom (loudnessDisplay->getBottom() + 8));
+    consoleInset (g, masterArea.reduced (9, 0).withTop (masterArea.getY() + 31)
+                        .withBottom (loudnessDisplay->getBottom() + 3));
     const auto stream = outputBox.getBounds();
     const auto monitor = monitorOutputBox.getBounds();
     const auto split = (stream.getRight() + monitor.getX()) / 2;
-    const auto top = stream.getY() - 27;
+    const auto top = stream.getY() - 23;
     const auto lower = masterArea.reduced (9, 0).withTop (top).withBottom (masterArea.getBottom() - 9);
     consoleInset (g, lower.withRight (split - 3));
     consoleInset (g, lower.withLeft (split + 3));
@@ -162,100 +157,150 @@ void SC220MainComponent::drawMasterSurface (juce::Graphics& g)
     consoleText (g, "AUX MONITOR", monitor.withY (top + 4).withHeight (20), 10.5f,
                  juce::Colour (0xffe9edef), juce::Justification::centred);
     consoleGain (g, streamFader);
+    const auto knob = monitorKnob.getBounds();
+    consoleText (g, "LEVEL", knob.withY (knob.getY() - 16).withHeight (15),
+                 9.0f, palette::muted, juce::Justification::centred);
     const bool healthy = lastStatus.monitorRunning && lastStatus.monitorError.isEmpty();
-    consoleStatus (g, monitor.withY (musicCueButton.getBottom() + 7).withHeight (18), healthy,
+    consoleStatus (g, monitor.withY (masterArea.getBottom() - 28).withHeight (18), healthy,
                    healthy ? "MONITOR ACTIVE" : "MONITOR NOT READY");
+}
+
+
+void SC220MainComponent::drawHeader (juce::Graphics& g)
+{
+    juce::ColourGradient face (juce::Colour (0xff252e35), 0.0f, 0.0f,
+                                juce::Colour (0xff10151a), 0.0f, float (headerArea.getBottom()), false);
+    g.setGradientFill (face);
+    g.fillRect (headerArea);
+    g.setColour (juce::Colour (0xff39434a));
+    g.drawHorizontalLine (headerArea.getBottom()-1, 0.0f, float (getWidth()));
+    consoleText (g, "SC220 LIVE", {12,0,126,headerArea.getHeight()}, 18.0f,
+                 juce::Colour (0xffe8eef2), juce::Justification::centredLeft);
+    consoleText (g, "BROADCAST CONSOLE", {145,0,145,headerArea.getHeight()}, 10.0f,
+                 palette::muted, juce::Justification::centredLeft);
+    const bool stable = looksLikeSc220Input (lastStatus.inputDevice) && lastStatus.deviceOpen
+        && lastStatus.outputIsVirtualCable && lastStatus.pcLoopbackRunning && lastStatus.lastError.isEmpty();
+    consoleStatus (g, {300,0,110,headerArea.getHeight()}, stable, stable ? "STABLE" : "SETUP");
+    const auto clock = lastStatus.sampleRate > 0.0 && lastStatus.bufferSize > 0
+        ? juce::String (lastStatus.sampleRate / 1000.0, 1) + " kHz  /  " + juce::String (lastStatus.bufferSize) + " samples"
+        : juce::String ("AUDIO OFFLINE");
+    consoleText (g, clock, {414,0,juce::jmax (0,goLiveButton.getX()-424),headerArea.getHeight()},
+                 10.0f, palette::muted, juce::Justification::centredLeft);
+}
+
+void SC220MainComponent::drawFooter (juce::Graphics& g)
+{
+    g.setColour (juce::Colour (0xff0c1115));
+    g.fillRect (footerArea);
+    g.setColour (juce::Colour (0xff39434a));
+    g.drawHorizontalLine (footerArea.getY(), 0.0f, float (getWidth()));
+    auto row = footerArea.reduced (10,0);
+    const auto path = row.removeFromLeft (juce::roundToInt (row.getWidth()*0.40f));
+    consoleText (g, "MIC + MUSIC  >  INSERT FX  >  DSP  >  OUTPUT", path, 9.0f,
+                 palette::muted, juce::Justification::centredLeft);
+    const bool streaming = ! audioEngine.isOutputMuted();
+    const juce::String broadcastState = ! streaming ? "BC OFF"
+        : (lastStatus.broadcastRunning ? "BC LIVE"
+           : (lastStatus.broadcastError.isNotEmpty() ? "BC ERROR" : "BC WAIT"));
+    const auto latency = lastStatus.sampleRate > 0.0
+        ? juce::String (lastStatus.totalLatencySamples / lastStatus.sampleRate * 1000.0, 1) + " ms"
+        : juce::String ("-- ms");
+    const auto health = "ASIO " + latency + "  CPU " + juce::String (lastStatus.cpuPercent, 1)
+        + "%  XRUN " + juce::String (lastStatus.callbackDeadlineMisses)
+        + "  " + broadcastState + "  DROP " + juce::String (lastStatus.broadcastOverflows);
+    consoleText (g, health, row, 9.0f, streaming && ! lastStatus.broadcastRunning ? palette::amber : palette::ink,
+                 juce::Justification::centredRight);
 }
 
 // SC220_LAYOUT_RESIZE
 void SC220MainComponent::resized()
 {
     auto body = getLocalBounds();
-    headerArea = body.removeFromTop (52);
-    footerArea = body.removeFromBottom (32);
-    body = body.reduced (8, 7);
-    const int gap = 7;
-    const int total = body.getWidth() - 2 * gap;
-    inputArea = body.removeFromLeft (juce::roundToInt (total * 0.38f));
+    headerArea = body.removeFromTop (42);
+    footerArea = body.removeFromBottom (25);
+    body = body.reduced (8,7);
+    const int gap = 6;
+    const int total = body.getWidth()-2*gap;
+    inputArea = body.removeFromLeft (juce::roundToInt (total*0.371f));
     body.removeFromLeft (gap);
-    signatureArea = body.removeFromLeft (juce::roundToInt (total * 0.35f));
+    signatureArea = body.removeFromLeft (juce::roundToInt (total*0.343f));
     body.removeFromLeft (gap);
     masterArea = body;
 
-    const int headerY = headerArea.getCentreY() - 16;
-    closeButton.setBounds (getWidth() - 42, headerY, 32, 32);
-    maximiseButton.setBounds (getWidth() - 78, headerY, 32, 32);
-    minimiseButton.setBounds (getWidth() - 114, headerY, 32, 32);
-    settingsButton.setBounds (getWidth() - 158, headerY, 32, 32);
-    goLiveButton.setBounds (getWidth() - 276, headerArea.getCentreY() - 18, 108, 36);
+    const int cy = headerArea.getCentreY();
+    closeButton.setBounds (getWidth()-34,cy-12,24,24);
+    maximiseButton.setBounds (getWidth()-66,cy-12,24,24);
+    minimiseButton.setBounds (getWidth()-98,cy-12,24,24);
+    settingsButton.setBounds (getWidth()-138,cy-12,30,24);
+    goLiveButton.setBounds (getWidth()-238,cy-13,90,26);
 
     auto input = inputArea;
-    sc220StripArea = input.removeFromLeft ((input.getWidth() - gap) / 2);
+    sc220StripArea = input.removeFromLeft ((input.getWidth()-gap)/2);
     input.removeFromLeft (gap);
     pcStripArea = input;
-    const int sy = sc220StripArea.getY();
-    auto sourceRow = sc220StripArea.reduced (10,0).withY (sy+55).withHeight (25);
-    stereoButton.setBounds (sourceRow.removeFromLeft ((sourceRow.getWidth() - 4)/2));
-    sourceRow.removeFromLeft (4);
-    dualMonoButton.setBounds (sourceRow);
-    auto noiseRow = sc220StripArea.reduced (10,0).withY (sy+84).withHeight (25);
-    noiseCleanButton.setBounds (noiseRow.removeFromLeft ((noiseRow.getWidth()-4)/2));
-    noiseRow.removeFromLeft (4);
-    learnNoiseButton.setBounds (noiseRow);
-    pcSourceBox.setBounds (pcStripArea.reduced (10,0).withY (sy+55).withHeight (28));
-    inputTrim.setBounds (sc220StripArea.getX()+17, sy+110, 74, 76);
-    duckAmount.setBounds (pcStripArea.getX()+17, sy+110, 74, 76);
+    const int sy = inputArea.getY();
+    auto mode = sc220StripArea.reduced (8,0).withY (sy+49).withHeight (22);
+    stereoButton.setBounds (mode.removeFromLeft ((mode.getWidth()-3)/2));
+    mode.removeFromLeft (3);
+    dualMonoButton.setBounds (mode);
+    pcSourceBox.setBounds (pcStripArea.reduced (8,0).withY (sy+49).withHeight (24));
+    inputTrim.setBounds (sc220StripArea.getX()+8,sy+76,60,60);
+    noiseCleanButton.setBounds (sc220StripArea.getX()+78,sy+80,sc220StripArea.getWidth()-86,22);
+    learnNoiseButton.setBounds (noiseCleanButton.getBounds().translated (0,25));
+    duckAmount.setBounds (pcStripArea.getX()+8,sy+76,60,60);
 
-    const int rackY = sy+192;
-    constexpr int rackH = 110;
-    const int faderY = rackY + rackH + 39;
-    const int faderBottom = inputArea.getBottom()-60;
-    const int faderH = juce::jmax (70, faderBottom-faderY);
-    for (int channel = 0; channel < 2; ++channel)
+    const int rackY = sy+141, rackH = 89;
+    const int faderY = rackY+rackH+32;
+    const int faderBottom = inputArea.getBottom()-49;
+    const int faderH = juce::jmax (70,faderBottom-faderY);
+    for (int channel=0; channel<2; ++channel)
     {
         const auto strip = channel == 0 ? sc220StripArea : pcStripArea;
-        const auto rack = strip.reduced (9,0).withY (rackY).withHeight (rackH);
+        const auto rack = strip.reduced (8,0).withY (rackY).withHeight (rackH);
         const auto c = static_cast<size_t> (channel);
         channelRackAreas[c] = rack;
         for (int slot=0; slot<3; ++slot)
         {
-            auto row = rack.reduced (5,0).withY (rackY+27+slot*26).withHeight (24);
+            auto row = rack.reduced (4,0).withY (rackY+20+slot*22).withHeight (20);
             const auto s = static_cast<size_t> (slot);
-            channelInsertMenus[c][s].setBounds (row.removeFromRight (22));
-            row.removeFromRight (3);
-            channelInsertPowers[c][s].setBounds (row.removeFromRight (37));
-            row.removeFromRight (3);
+            channelInsertMenus[c][s].setBounds (row.removeFromRight (19));
+            row.removeFromRight (2);
+            channelInsertPowers[c][s].setBounds (row.removeFromRight (30));
+            row.removeFromRight (2);
             channelInsertButtons[c][s].setBounds (row);
         }
-        const int centre = strip.getCentreX();
+        const auto well = strip.reduced (13,0);
+        const auto meter = juce::Rectangle<int> (well.getX()+2,faderY,20,faderH);
+        const auto fader = juce::Rectangle<int> (well.getX()+40,faderY,well.getWidth()-42,faderH);
         if (channel == 0)
         {
-            sc220Meter->setBounds (strip.getX()+19, faderY+4, 22, faderH-8);
-            sc220Fader.setBounds (centre-28, faderY, 78, faderH);
-            const int dualWidth = juce::jmin (55, (strip.getWidth()-65)/2);
-            sc220MonoLeftFader.setBounds (centre-dualWidth+5, faderY, dualWidth, faderH);
-            sc220MonoRightFader.setBounds (centre+9, faderY, dualWidth, faderH);
-            sc220Mute.setBounds (centre-42, strip.getBottom()-32,84,24);
+            sc220Meter->setBounds (meter);
+            sc220Fader.setBounds (fader);
+            auto dual = juce::Rectangle<int> (well.getX()+28,faderY,well.getWidth()-29,faderH);
+            sc220MonoLeftFader.setBounds (dual.removeFromLeft ((dual.getWidth()-4)/2));
+            dual.removeFromLeft (4);
+            sc220MonoRightFader.setBounds (dual);
+            sc220Mute.setBounds (strip.reduced(8,0).withY(strip.getBottom()-29).withHeight(22));
         }
         else
         {
-            pcMeter->setBounds (strip.getX()+19, faderY+4,22,faderH-8);
-            pcFader.setBounds (centre-28,faderY,78,faderH);
+            pcMeter->setBounds (meter);
+            pcFader.setBounds (fader);
         }
     }
 
-    const int analyzerHeight = juce::jlimit (175, 330, juce::roundToInt (signatureArea.getHeight()*0.39f));
-    spectrumDisplay->setBounds (signatureArea.reduced (13,0)
-                                 .withY (signatureArea.getY()+40).withHeight (analyzerHeight));
-    const int toneTop = spectrumDisplay->getBottom()+12;
-    auto preset = signatureArea.reduced (17,0).withY (toneTop+26).withHeight (27);
-    enhancerPowerButton.setBounds (preset.removeFromRight (juce::jmin (120,preset.getWidth()/3)));
-    preset.removeFromRight (8);
+    const int analyzerHeight = juce::jlimit (138,300,juce::roundToInt (signatureArea.getHeight()*0.315f));
+    spectrumDisplay->setBounds (signatureArea.reduced (8,0)
+                                 .withY (signatureArea.getY()+34).withHeight (analyzerHeight));
+    const int toneTop = spectrumDisplay->getBottom()+8;
+    auto preset = signatureArea.reduced (8,0).withY (toneTop+21).withHeight (25);
+    enhancerPowerButton.setBounds (preset.removeFromRight (80));
+    preset.removeFromRight (6);
     presetBox.setBounds (preset);
-    auto bank = signatureArea.reduced (14,0).withTop (presetBox.getBottom()+28)
-                     .withBottom (signatureArea.getBottom()-28);
-    auto upper = bank.removeFromTop ((bank.getHeight()-10)/2);
-    bank.removeFromTop (10);
+    auto bank = signatureArea.reduced (8,0).withTop (presetBox.getBottom()+25)
+                     .withBottom (signatureArea.getBottom()-18);
+    auto upper = bank.removeFromTop ((bank.getHeight()-13)/2);
+    bank.removeFromTop (13);
     const auto lower = bank;
     for (size_t i=0; i<macroKnobs.size(); ++i)
     {
@@ -263,30 +308,29 @@ void SC220MainComponent::resized()
         const int index = i<3 ? int(i) : int(i)-3;
         const auto row = i<3 ? upper : lower;
         const int cell = row.getWidth()/count;
-        const int size = juce::jmax (40,juce::jmin (118,cell-14,row.getHeight()-26));
+        const int size = juce::jmin (118,cell-12,row.getHeight()-8);
         macroKnobs[i].setBounds (row.getX()+index*cell+(cell-size)/2,
                                   row.getCentreY()-size/2,size,size);
     }
 
-    const int loudH = juce::jlimit (144,200,juce::roundToInt (masterArea.getHeight()*0.28f));
-    loudnessDisplay->setBounds (masterArea.getCentreX()-loudH/2,
-                                masterArea.getY()+42,loudH,loudH);
-    auto buses = masterArea.reduced (17,0).withTop (loudnessDisplay->getBottom()+44)
-                             .withBottom (masterArea.getBottom()-16);
-    auto stream = buses.removeFromLeft ((buses.getWidth()-14)/2);
-    buses.removeFromLeft (14);
+    const int loudH = juce::jlimit (92,126,juce::roundToInt (masterArea.getHeight()*0.20f));
+    loudnessDisplay->setBounds (masterArea.reduced (10,0).withY (masterArea.getY()+34).withHeight (loudH));
+    auto buses = masterArea.reduced (12,0).withTop (loudnessDisplay->getBottom()+33)
+                             .withBottom (masterArea.getBottom()-10);
+    auto stream = buses.removeFromLeft ((buses.getWidth()-10)/2);
+    buses.removeFromLeft (10);
     auto monitor = buses;
-    outputBox.setBounds (stream.withHeight (27));
-    monitorOutputBox.setBounds (monitor.withHeight (27));
-    const int masterY = juce::jmax (faderY, outputBox.getBottom()+42);
-    const int masterH = juce::jmax (70, faderBottom-masterY);
-    streamMeter->setBounds (stream.getX()+4,masterY+4,22,masterH-8);
-    streamFader.setBounds (stream.getX()+31,masterY,juce::jmin(82,stream.getWidth()-33),masterH);
-    streamMute.setBounds (stream.withY (masterArea.getBottom()-32).withHeight (24).reduced(9,0));
-    monitorPowerButton.setBounds (monitor.getCentreX()-18,monitor.getY()+37,36,28);
-    const int monitorSize = juce::jmin (124,monitor.getWidth()-8,juce::jmax(65,monitor.getHeight()-142));
-    monitorKnob.setBounds (monitor.getCentreX()-monitorSize/2,monitorPowerButton.getBottom()+12,
+    outputBox.setBounds (stream.withHeight (25));
+    monitorOutputBox.setBounds (monitor.withHeight (25));
+    const int masterY = outputBox.getBottom()+28;
+    const int masterH = masterArea.getBottom()-49-masterY;
+    streamMeter->setBounds (stream.getX()+1,masterY,19,masterH);
+    streamFader.setBounds (stream.getX()+24,masterY,stream.getWidth()-25,masterH);
+    streamMute.setBounds (stream.withY (masterArea.getBottom()-35).withHeight (22));
+    monitorPowerButton.setBounds (monitor.withY (monitor.getY()+30).withHeight (22));
+    const int monitorSize = juce::jmin (108,monitor.getWidth()-6,monitor.getHeight()-151);
+    monitorKnob.setBounds (monitor.getCentreX()-monitorSize/2,monitorPowerButton.getBottom()+20,
                            monitorSize,monitorSize);
-    programMonitorButton.setBounds (monitor.withY (monitorKnob.getBottom()+15).withHeight (25));
-    musicCueButton.setBounds (monitor.withY (programMonitorButton.getBottom()+5).withHeight (25));
+    programMonitorButton.setBounds (monitor.withY (monitorKnob.getBottom()+7).withHeight (22));
+    musicCueButton.setBounds (monitor.withY (programMonitorButton.getBottom()+4).withHeight (22));
 }

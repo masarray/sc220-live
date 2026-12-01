@@ -120,6 +120,13 @@ inline void draw (juce::Graphics& g, juce::Rectangle<float> area, const Style& s
         g.fillRoundedRectangle (area.reduced (1.5f), 2.0f);
     }
 
+    // Compact keys may have no room for a separate lamp. Keep state visible
+    // through a restrained cyan inset, without raising the approved V3 cap.
+    if (s.active && s.enabled && !s.ivory && !s.fxSlot && (!s.lamp || area.getWidth() < 46.0f))
+    {
+        g.setColour (s.signal.withAlpha (0.13f));
+        g.fillRoundedRectangle (area.reduced (3.0f * scale, 3.8f * scale), 1.5f * scale);
+    }
     if (s.hover && s.enabled && !s.pressed)
     {
         g.setColour (juce::Colours::white.withAlpha (0.055f));
@@ -190,7 +197,8 @@ inline void drawText (juce::Graphics& g, juce::TextButton& button, juce::Font fo
     const auto& props = button.getProperties();
     const bool power = static_cast<bool> (props["sc220FxPower"]);
     auto ink = juce::Colour (s.ivory ? 0xff11191e : 0xfff1f3f3);
-    if (power && s.active) ink = juce::Colour (0xffbdf7ff);
+    if (s.active && !s.ivory && !s.fxSlot && (power || !s.lamp || button.getWidth() < 46))
+        ink = juce::Colour (0xffbdf7ff);
     const auto label = button.getButtonText();
     if (s.active && (label == "MUTE" || label == "MUTED"))
         ink = juce::Colour (0xfff18b85);

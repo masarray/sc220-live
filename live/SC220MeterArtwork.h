@@ -48,7 +48,7 @@ inline juce::Colour segmentColour (int index, int count, juce::Colour green,
     const auto emerald = juce::Colour(0xff1fa34b);
     const auto lime = juce::Colour(0xffb8dc38);
     const auto yellow = juce::Colour(0xfff1db35);
-    const auto orange = juce::Colour(0xffff8028);
+    const auto orange = juce::Colour(0xffff802b);
     if (t <= 0.36f) return emerald.interpolatedWith(green,t/0.36f);
     if (t <= 0.60f) return green.interpolatedWith(lime,(t-0.36f)/0.24f);
     if (t <= 0.72f) return lime.interpolatedWith(yellow,(t-0.60f)/0.12f);

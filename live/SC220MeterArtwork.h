@@ -1,6 +1,8 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <cmath>
+#include <array>
+#include "SC220MeterPeakHold.h"
 
 namespace sc220::meter
 {
@@ -37,37 +39,75 @@ inline float normalised (float db) noexcept
 {
     return std::isfinite(db) ? juce::jlimit(0.0f,1.0f,(db+60.0f)/66.0f) : 0.0f;
 }
+// Position-locked color ramp, not level-dependent tint. Preserve the nominal
+// 18/25 and 22/25 warning thresholds of the original meter.
+inline juce::Colour segmentColour (int index, int count, juce::Colour green,
+                                  juce::Colour amber, juce::Colour red) noexcept
+{
+    const float t = float(index+1)/float(count);
+    const auto emerald = juce::Colour(0xff22b84b);
+    const auto lime = juce::Colour(0xffb8dc38);
+    const auto yellow = juce::Colour(0xfff1db35);
+    if ((index+1)*25>22*count) return red;
+    if ((index+1)*25>18*count)
+        return yellow.interpolatedWith(amber,juce::jlimit(0.0f,1.0f,(t-0.72f)/0.16f));
+    if (t<0.36f) return emerald.interpolatedWith(green,t/0.36f);
+    return green.interpolatedWith(lime,juce::jlimit(0.0f,1.0f,(t-0.36f)/0.36f));
+}
+inline int activeCount (float db, int count) noexcept
+{
+    return juce::roundToInt(normalised(db)*float(count));
+}
+inline int markerIndex (float heldDb, int active, int count) noexcept
+{
+    const int held = activeCount(heldDb,count);
+    return held>active ? held-1 : -1;
+}
 struct Lens
 {
-    juce::Colour body, highlight, lower;
+    juce::Colour body, highlight, lower, side;
 };
 inline Lens lens (juce::Colour colour, bool lit) noexcept
 {
     // Opaque tinted diffuser: a soft top reflection and a darker lower
     // edge. No bloom, blur, stroke, gradient allocation or alpha stacking.
     const auto dark = juce::Colour(0xff10171b);
-    const auto face = lit ? colour : dark.interpolatedWith(colour,0.14f);
+    const auto face = lit ? colour : dark.interpolatedWith(colour,0.09f);
     return {face,
-            face.interpolatedWith(juce::Colours::white,lit?0.24f:0.055f),
-            face.interpolatedWith(juce::Colours::black,lit?0.24f:0.18f)};
+            face.interpolatedWith(juce::Colours::white,lit?0.27f:0.045f),
+            face.interpolatedWith(juce::Colours::black,lit?0.23f:0.15f),
+            face.interpolatedWith(juce::Colours::black,lit?0.32f:0.18f)};
 }
 inline void drawCell (juce::Graphics& graphics, juce::Rectangle<int> cell, const Lens& style)
 {
     graphics.setColour(style.body);
     graphics.fillRect(cell);
+    // A narrow darker flank and lit edge emulate the rectangular diffuser
+    // in the reference, while keeping all primitives integer-aligned.
+    graphics.setColour(style.side);
+    graphics.fillRect(cell.withX(cell.getRight()-1).withWidth(1));
     graphics.setColour(style.highlight);
+    graphics.fillRect(cell.withWidth(1).withTrimmedTop(1).withTrimmedBottom(1));
     graphics.fillRect(cell.withHeight(1));
     graphics.setColour(style.lower);
     graphics.fillRect(cell.withY(cell.getBottom()-1).withHeight(1));
 }
 inline void draw (juce::Graphics& graphics, juce::Rectangle<int> bounds,
                   float left, float right, juce::Font labelFont,
-                  juce::Colour label, juce::Colour green, juce::Colour amber, juce::Colour red)
+                  juce::Colour label, juce::Colour green, juce::Colour amber, juce::Colour red,
+                  float heldLeft = -120.0f, float heldRight = -120.0f)
 {
     const auto g = geometry(bounds);
     if (g.count==0) return;
-    const Lens off[] {lens(green,false),lens(amber,false),lens(red,false)};
-    const Lens on[] {lens(green,true),lens(amber,true),lens(red,true)};
+    // Build each row's material once for both columns. Fixed stack storage,
+    // no per-cell gradients, filters, image allocation or locks.
+    std::array<Lens,48> off{}, on{};
+    for (int i=0;i<g.count;++i)
+    {
+        const auto c = segmentColour(i,g.count,green,amber,red);
+        off[static_cast<size_t>(i)] = lens(c,false);
+        on[static_cast<size_t>(i)] = lens(c,true);
+    }
     graphics.setFont(labelFont);
     // One opaque recess gives both lens columns an identical background.
     graphics.setColour(juce::Colour(0xff10171b));
@@ -79,12 +119,12 @@ inline void draw (juce::Graphics& graphics, juce::Rectangle<int> bounds,
         graphics.drawFittedText(ch==0?"L":"R",
             {first.getCentreX()-6,bounds.getY()+2,12,16},
             juce::Justification::centred,1);
-        const int active = juce::roundToInt(normalised(ch==0?left:right)*float(g.count));
+        const int active = activeCount(ch==0?left:right,g.count);
+        const int marker = markerIndex(ch==0?heldLeft:heldRight,active,g.count);
         for (int i=0;i<g.count;++i)
         {
-            // Same nominal thresholds and normalized dB mapping as before.
-            const int zone = (i+1)*25>22*g.count ? 2 : (i+1)*25>18*g.count ? 1 : 0;
-            drawCell(graphics,g.cell(ch,i),i<active?on[zone]:off[zone]);
+            const auto row = static_cast<size_t>(i);
+            drawCell(graphics,g.cell(ch,i),(i<active || i==marker)?on[row]:off[row]);
         }
     }
 }

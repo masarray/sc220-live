@@ -266,7 +266,7 @@ sc220_p5_once(_quiet_spectrum "analyzer status alignment"
 [=[area.getRight() - 170.0f]=]
 [=[area.getRight() - 150.0f]=])
 string(REPLACE "${_spectrum}" "${_quiet_spectrum}" _ui "${_ui}")
-# Replace painting only; leave StereoMeter::setLevels and its readings intact.
+# Shared GUI peak-hold envelope; audio telemetry authority remains unchanged.
 # Single shared renderer for production and native GUI-only tests.
 string(FIND "${_ui}" "class SC220MainComponent::StereoMeter" _meter_start)
 string(FIND "${_ui}" "class SC220MainComponent::LiveSpectrumDisplay" _meter_end)
@@ -276,6 +276,14 @@ endif()
 math(EXPR _meter_len "${_meter_end}-${_meter_start}")
 string(SUBSTRING "${_ui}" ${_meter_start} ${_meter_len} _meter)
 set(_portrait_meter "${_meter}")
+sc220_p5_once(_portrait_meter "independent GUI stereo peak hold"
+[=[        right = rightDb;
+        repaint();]=]
+[=[        right = rightDb;
+        const auto now = juce::Time::getMillisecondCounterHiRes();
+        peakLeft.update (leftDb, now);
+        peakRight.update (rightDb, now);
+        repaint();]=])
 sc220_p5_range(_portrait_meter "shared portrait stereo LED renderer"
 [=[    void paint (juce::Graphics& g) override]=]
 [=[    float left = -120.0f;]=]
@@ -283,10 +291,12 @@ sc220_p5_range(_portrait_meter "shared portrait stereo LED renderer"
     {
         sc220::meter::draw (g, getLocalBounds(), left, right,
                             interFont (8.0f, true), palette::muted,
-                            palette::green, palette::amber, palette::red);
+                            palette::green, palette::amber, palette::red,
+                            peakLeft.value(), peakRight.value());
     }
 
 private:
+    sc220::meter::PeakHold peakLeft, peakRight;
 ]=])
 string(REPLACE "${_meter}" "${_portrait_meter}" _ui "${_ui}")
 file(WRITE "${SC220_UI_MONITOR_GENERATED_SOURCE}" "${_ui}")

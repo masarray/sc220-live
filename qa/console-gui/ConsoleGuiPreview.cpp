@@ -2,6 +2,7 @@
 #include "SC220ButtonArtwork.h"
 #include "SC220ConsoleGeometry.h"
 #include "SC220MeterArtwork.h"
+#include <limits>
 #include <iostream>
 
 struct PreviewLF : juce::LookAndFeel_V4
@@ -93,6 +94,28 @@ int main (int argc, char** argv)
                 if (art == nullptr || art != sc220::buttonArt::cap (ivory, state, w)) return 31;
             }
     std::cout << "PASS: 40 tactile SVG decode/cache cases\\n";
+    // Deterministic peak hold: independent channels, exact expiry, release
+    // independent of timer frequency, retrigger, invalid input and clock reset.
+    {
+        sc220::meter::PeakHold l,r;
+        const auto close=[](float a,float b){return std::abs(a-b)<0.001f;};
+        if (!close(l.update(-3,0),-3) || !close(r.update(-18,0),-18)
+            || !close(l.update(-30,500),-3) || !close(r.update(-40,500),-18)
+            || !close(l.update(-30,1000),-3) || !close(l.update(-30,1250),-8)
+            || !close(r.update(-40,1250),-23) || !close(l.update(-1,1300),-1)
+            || !close(l.update(-40,2300),-1) || !close(l.update(-40,2550),-6)
+            || !close(l.update(-120,10000),-60) || !close(l.update(0,1),0)
+            || !close(l.update(std::numeric_limits<float>::quiet_NaN(),1500),-9.98f))
+            return 48;
+        sc220::meter::PeakHold coarse,fine;
+        coarse.update(-2,0); fine.update(-2,0);
+        for(int t=25;t<=1500;t+=25) fine.update(-50,t);
+        if(!close(coarse.update(-50,1500),fine.value())) return 49;
+        if(sc220::meter::markerIndex(-3,3,20)!=16
+            || sc220::meter::markerIndex(-60,0,20)!=-1
+            || sc220::meter::markerIndex(-3,20,20)!=-1) return 50;
+    }
+    std::cout << "PASS: independent elapsed-time peak hold and marker mapping\\n";
     // Check the actual production band functions across minimum and large windows.
     for (const int w : { 960, 1080, 1280, 1600, 1760 })
         for (const int h : { 540, 600, 720, 900, 1080 })
@@ -128,7 +151,7 @@ int main (int argc, char** argv)
             // component images. Test same-signal off/partial/full and
             // common fractional DPI transforms on the native renderer.
             for (const float scale : {1.0f,1.25f,1.5f,1.75f,2.0f,3.0f})
-                for (const float db : {-120.0f,-18.0f,6.0f})
+                for (const float db : {-120.0f,-18.0f,6.0f,-30.0f})
                 {
                     juce::Image im(juce::Image::RGB,juce::roundToInt(local.getWidth()*scale)+4,
                         juce::roundToInt(local.getHeight()*scale)+4,true,juce::SoftwareImageType());
@@ -138,7 +161,8 @@ int main (int argc, char** argv)
                         gr.addTransform(juce::AffineTransform::scale(scale));
                         sc220::meter::draw(gr,local,db,db,juce::Font(juce::FontOptions(8.0f)),
                             juce::Colour(0xffabb8c0),juce::Colour(0xff55d96b),
-                            juce::Colour(0xffffa41f),juce::Colour(0xffff5f66));
+                            juce::Colour(0xffffa41f),juce::Colour(0xffff5f66),
+                            db==-30.0f?-3.0f:db,db==-30.0f?-3.0f:db);
                     }
                     const int dx=juce::roundToInt(sc220::meter::Geometry::channelStride*scale);
                     for(int i=0;i<led.count;++i)
@@ -189,7 +213,7 @@ int main (int argc, char** argv)
                 slider.setLookAndFeel(nullptr);
             }
         }
-    std::cout << "PASS: 25 layouts; 450 equal-signal stereo lens raster parity cases at 6 DPI scales\\n";
+    std::cout << "PASS: 25 layouts; 600 equal-signal stereo lens raster parity cases at 6 DPI scales\\n";
     // Decode the exact embedded production image and test native rendering.
     const auto device = juce::ImageFileFormat::loadFrom (
         BinaryData::sc220_mkii_device_alpha_png,

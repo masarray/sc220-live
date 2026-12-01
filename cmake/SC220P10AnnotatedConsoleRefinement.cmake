@@ -311,6 +311,39 @@ sc220_p10_once(_ui "centred header logo"
     "g.drawImageWithin (recordingTechLogo, headerArea.getX() + 14, headerArea.getY() + 13,"
     "g.drawImageWithin (recordingTechLogo, headerArea.getX() + 14, headerArea.getY() + 10,")
 
+# Retain the legacy call anchors until P8/P10 layout passes have consumed them.
+# Remove the old parent-painted one-sided scale. The slider now owns its
+# complete track, scale, thumb and shadow; Dual Mono uses the same renderer.
+sc220_p10_once(_ui "remove legacy fader scale painter"
+[=[void drawFaderScale (juce::Graphics& g, juce::Rectangle<int> sliderBounds)
+{
+    static constexpr std::array<int, 8> values { 12, 6, 0, -6, -18, -30, -42, -60 };
+    const auto top = static_cast<float> (sliderBounds.getY() + 18);
+    const auto height = static_cast<float> (sliderBounds.getHeight() - 36);
+    const auto centreX = static_cast<float> (sliderBounds.getCentreX());
+
+    g.setFont (interFont (9.5f));
+    for (const auto db : values)
+    {
+        const auto normal = (12.0f - static_cast<float> (db)) / 72.0f;
+        const auto y = top + normal * height;
+        const auto major = db == 0 || db == -60;
+        g.setColour ((db == 0 ? palette::ink : palette::muted)
+                         .withAlpha (major ? 0.88f : 0.66f));
+        g.drawLine (centreX + 9.0f, y, centreX + (major ? 17.0f : 14.0f), y,
+                    major ? 1.0f : 0.7f);
+        g.drawText ((db > 0 ? "+" : "") + juce::String (db),
+                    juce::roundToInt (centreX + 20.0f), juce::roundToInt (y - 7.0f),
+                    28, 14, juce::Justification::centredLeft);
+    }
+}]=] "")
+sc220_p10_once(_ui "remove legacy SC220 and PC scale calls"
+[=[    if (audioEngine.getInputChannelMode() == 2)
+        drawFaderScale (g, sc220Fader.getBounds());
+    drawFaderScale (g, pcFader.getBounds());]=] "")
+sc220_p10_once(_ui "remove legacy STREAM scale call"
+[=[    drawFaderScale (g, streamFader.getBounds());]=] "")
+
 foreach(_required IN ITEMS
         "sc220_mkii_device_alpha_png"
         "g.drawImageWithin (sc220Image"

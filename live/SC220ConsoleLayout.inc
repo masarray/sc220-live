@@ -244,7 +244,7 @@ void SC220MainComponent::resized()
     mode.removeFromLeft (3);
     dualMonoButton.setBounds (mode);
     pcSourceBox.setBounds (pcStripArea.reduced (8,0).withY (sy+49).withHeight (24));
-    inputTrim.setBounds (sc220StripArea.getX()+8,sy+76,60,60);
+    inputTrim.setBounds (sc220StripArea.getX()+8,sy+76,60,51);
     noiseCleanButton.setBounds (sc220StripArea.getX()+78,sy+80,sc220StripArea.getWidth()-86,22);
     learnNoiseButton.setBounds (noiseCleanButton.getBounds().translated (0,25));
     duckAmount.setBounds (pcStripArea.getX()+8,sy+76,60,60);
@@ -297,10 +297,10 @@ void SC220MainComponent::resized()
     enhancerPowerButton.setBounds (preset.removeFromRight (80));
     preset.removeFromRight (6);
     presetBox.setBounds (preset);
-    auto bank = signatureArea.reduced (8,0).withTop (presetBox.getBottom()+25)
-                     .withBottom (signatureArea.getBottom()-18);
-    auto upper = bank.removeFromTop ((bank.getHeight()-13)/2);
-    bank.removeFromTop (13);
+    auto bank = signatureArea.reduced (8,0).withTop (presetBox.getBottom()+10)
+                     .withBottom (signatureArea.getBottom()-9);
+    auto upper = bank.removeFromTop ((bank.getHeight()-5)/2);
+    bank.removeFromTop (5);
     const auto lower = bank;
     for (size_t i=0; i<macroKnobs.size(); ++i)
     {
@@ -308,7 +308,7 @@ void SC220MainComponent::resized()
         const int index = i<3 ? int(i) : int(i)-3;
         const auto row = i<3 ? upper : lower;
         const int cell = row.getWidth()/count;
-        const int size = juce::jmin (118,cell-12,row.getHeight()-8);
+        const int size = juce::jmin (118,cell-12,row.getHeight()-34);
         macroKnobs[i].setBounds (row.getX()+index*cell+(cell-size)/2,
                                   row.getCentreY()-size/2,size,size);
     }

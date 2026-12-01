@@ -8,6 +8,7 @@ if(NOT DEFINED SC220_ENGINE_GENERATED_SOURCE
     message(FATAL_ERROR "SC220 P5 finalizer requires generated engine and UI sources")
 endif()
 
+get_filename_component(_p5_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 file(READ "${SC220_ENGINE_GENERATED_SOURCE}" _engine)
 file(READ "${SC220_UI_MONITOR_GENERATED_SOURCE}" _ui)
 string(PREPEND _ui "#include \"SC220FaderArtwork.h\"\n")

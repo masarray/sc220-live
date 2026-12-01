@@ -17,6 +17,15 @@ int main (int argc, char** argv)
     if (cached != artwork (Role::mic))
         return 2;
 
+    // The complete painted silhouette must fit at both native travel limits.
+    constexpr float sliderHeight = 240.0f;
+    if (capBounds (40.0f, 34.0f).getY() < 0.0f
+        || capBounds (40.0f, sliderHeight - 34.0f).getBottom() > sliderHeight)
+    {
+        std::cerr << "Fader endpoint clipping regression\\n";
+        return 6;
+    }
+
     constexpr int width = 600, height = 300;
     juce::Image image (juce::Image::RGB, width * 2, height * 2, true);
     juce::Graphics g (image);

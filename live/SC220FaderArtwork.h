@@ -23,13 +23,18 @@ inline Role getRole (const juce::Slider& slider)
         roleKey(), static_cast<int> (Role::master))));
 }
 
-// The body/index centre is (31, 64.5) in the approved SVG. The 67 x 134
-// viewBox centre is (33, 66.5), so compensate for the shadow at 68 px height.
-// Keep the established 40 x 68 envelope and native 34 px slider radius.
+// JUCE 8 drawWithin fits the union of drawable bounds, including the shadow.
+// SVG body centre (31, 64.5), painted bounds centre (33.1, 66.8), height 132.2.
+// Fit a 65.5 px painted height inside the existing 68 px travel envelope,
+// shifting right/down to put the BODY/index exactly on the native slider value.
+inline constexpr float artworkHeight = 65.5f;
+inline constexpr float artworkScale = artworkHeight / 132.2f;
+inline constexpr float opticalX = 2.1f * artworkScale;
+inline constexpr float opticalY = 2.3f * artworkScale;
 inline juce::Rectangle<float> capBounds (float centreX, float sliderPos) noexcept
 {
-    constexpr float correction = 2.0f * 68.0f / 134.0f;
-    return { centreX - 20.0f - correction, sliderPos - 34.0f - correction, 40.0f, 68.0f };
+    return { centreX - 20.0f + opticalX, sliderPos - artworkHeight * 0.5f + opticalY,
+             40.0f, artworkHeight };
 }
 
 inline const juce::Drawable* artwork (Role role)
@@ -70,8 +75,7 @@ inline void draw (juce::Graphics& g, const juce::Slider& slider,
     }
 
     // A failed asset must never remove the visible slider or its position mark.
-    constexpr float correction = 2.0f * 68.0f / 134.0f;
-    const auto body = cap.translated (correction, correction).reduced (4.0f, 2.0f);
+    const auto body = cap.translated (-opticalX, -opticalY).reduced (4.0f, 1.5f);
     g.setColour (juce::Colours::black.withAlpha (0.32f * alpha));
     g.fillRoundedRectangle (body.translated (2.0f, 2.0f), 3.0f);
     const auto colour = role == Role::mic ? juce::Colour (0xff5d7a91)

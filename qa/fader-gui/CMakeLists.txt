@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SC220FaderGuiPreview LANGUAGES C CXX)
+project(SC220FaderGuiPreview VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)

@@ -142,7 +142,7 @@ sc220_p6a_once(_ui "MUTE animation repaint"
 ]=])
 
 foreach(_required IN ITEMS
-        "centreX - 16.0f"
+        "sc220::fader::capBounds (centreX, sliderPos)"
         "kSc220PcAudioHeadphonesSvg"
         "pcStripArea.getY() + 37"
         "pcStripArea.getY() + 88"

@@ -1,7 +1,7 @@
 # Final presentation boundary on P25. Older generators keep their original
 # guards and layout anchors; only the final UI translation unit is affected.
 file(READ "${SC220_UI_MONITOR_GENERATED_SOURCE}" _ui)
-string(PREPEND _ui "#include \"SC220ConsoleArtwork.h\"\n#include \"SC220ButtonArtwork.h\"\n")
+string(PREPEND _ui "#include \"SC220ConsoleArtwork.h\"\n#include \"SC220ButtonArtwork.h\"\n#include \"SC220ConsoleGeometry.h\"\n")
 
 # Replace the fixed 34px inset with the exact same geometry used by artwork
 # and the standalone JUCE test. No change to value law or drag semantics.
@@ -33,6 +33,37 @@ sc220_p5_range(_ui "approved V2 tactile button surface"
                         : smallFx ? interFont (10.0f)
                                   : getTextButtonFont (button, button.getHeight());
         sc220::buttonArt::drawText (g, button, font, s);
+    }
+
+]=])
+
+# Quiet selectors: contrast and arrow define the control; no normal gray outline.
+sc220_p5_range(_ui "quiet selector surface"
+[=[    void drawComboBox (juce::Graphics& g, int width, int height, bool,]=]
+[=[    void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,]=]
+[=[    void drawComboBox (juce::Graphics& g, int width, int height, bool,
+                       int, int, int, int, juce::ComboBox& box) override
+    {
+        const auto area = box.getLocalBounds().toFloat().reduced (0.5f);
+        g.setColour (juce::Colour (0xff11191e));
+        g.fillRoundedRectangle (area, 3.0f);
+        if (box.hasKeyboardFocus (true) || box.isMouseOverOrDragging())
+        {
+            g.setColour (palette::cyan.withAlpha (0.65f));
+            g.drawRoundedRectangle (area, 3.0f, 0.8f);
+        }
+        const float cx = float (width)-11.0f, cy = float (height)*0.5f;
+        juce::Path arrow;
+        arrow.startNewSubPath (cx-3.5f,cy-2.0f);
+        arrow.lineTo (cx,cy+2.0f);
+        arrow.lineTo (cx+3.5f,cy-2.0f);
+        g.setColour (palette::ink.withAlpha (box.isEnabled()?0.9f:0.35f));
+        g.strokePath (arrow,juce::PathStrokeType (1.4f));
+    }
+    void positionComboBoxText (juce::ComboBox& box, juce::Label& label) override
+    {
+        label.setBounds (6,1,juce::jmax(1,box.getWidth()-25),juce::jmax(1,box.getHeight()-2));
+        label.setFont (getComboBoxFont (box));
     }
 
 ]=])
@@ -202,5 +233,15 @@ string(FIND "${_ui}" "drawFaderScale (g," old_scale)
 if(NOT old_scale EQUAL -1)
     message(FATAL_ERROR "Duplicate parent scale remains")
 endif()
+# Remove only the analyzer chassis outline, not scale ticks or focus cues.
+string(FIND "${_ui}" "class SC220MainComponent::LiveSpectrumDisplay" _spectrum_begin)
+string(FIND "${_ui}" "class SC220MainComponent::LoudnessDisplay" _spectrum_end)
+if(_spectrum_begin LESS 0 OR _spectrum_end LESS _spectrum_begin)
+    message(FATAL_ERROR "Spectrum boundary missing")
+endif()
+math(EXPR _spectrum_len "${_spectrum_end}-${_spectrum_begin}")
+string(SUBSTRING "${_ui}" ${_spectrum_begin} ${_spectrum_len} _spectrum)
+string(REGEX REPLACE "        g[.]drawRoundedRectangle [(]area,[^\n]*[\n]" "" _quiet_spectrum "${_spectrum}")
+string(REPLACE "${_spectrum}" "${_quiet_spectrum}" _ui "${_ui}")
 file(WRITE "${SC220_UI_MONITOR_GENERATED_SOURCE}" "${_ui}")
 message(STATUS "SC220 P25 console: straight colored caps, native calibrated rail, Graphite Ice rotary, six FX intact")

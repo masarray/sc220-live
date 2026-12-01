@@ -206,9 +206,7 @@ void LucideIconButton::paintButton (juce::Graphics& g, bool highlighted, bool do
         : bounds;
     if (hasEmbeddedLabel)
     {
-        g.setColour (colours::border.withAlpha (0.62f));
-        g.drawVerticalLine (juce::roundToInt (iconArea.getX() - 3.0f),
-                            iconArea.getY() + 2.0f, iconArea.getBottom() - 2.0f);
+
         g.setColour ((active ? colours::text : colours::textMuted)
                          .withAlpha (isEnabled() ? 0.94f : 0.30f));
         g.setFont (embeddedLabelFont);
@@ -216,7 +214,10 @@ void LucideIconButton::paintButton (juce::Graphics& g, bool highlighted, bool do
                           bounds.toNearestInt().reduced (9, 2),
                           juce::Justification::centred, 1);
     }
-    auto iconBounds = iconArea.reduced (juce::jmax (5.0f, iconArea.getWidth() * 0.25f));
+    const float side = juce::jmin (iconArea.getWidth(), iconArea.getHeight());
+    const float size = resource == "settings_svg" ? juce::jmin (21.0f,side-6.0f)
+                   : juce::jmax (1.0f,side*0.58f);
+    const auto iconBounds = juce::Rectangle<float> (size,size).withCentre (iconArea.getCentre());
     const auto iconShift = juce::AffineTransform::translation (0.0f, press * 0.6f);
     if (drawable != nullptr)
         drawable->drawWithin (g, iconBounds, juce::RectanglePlacement::centred, alpha);

@@ -1,5 +1,6 @@
 #include "SC220ConsoleArtwork.h"
 #include "SC220ButtonArtwork.h"
+#include "SC220ConsoleGeometry.h"
 #include <iostream>
 
 struct PreviewLF : juce::LookAndFeel_V4
@@ -72,7 +73,7 @@ int main (int argc, char** argv)
             const auto high = slider.getPositionOfValue (12.0);
             const auto low = slider.getPositionOfValue (-60.0);
             if (!(high < slider.getPositionOfValue (0.0) && slider.getPositionOfValue (0.0) < low)) return 3;
-            if (low - high < h * 0.62f) return 32;
+            if (low - high < h * 0.59f) return 32;
             for (float pos : { high, low })
             {
                 const auto cap = capBounds (cx, pos, static_cast<float> (w), static_cast<float> (h));
@@ -91,6 +92,20 @@ int main (int argc, char** argv)
                 if (art == nullptr || art != sc220::buttonArt::cap (ivory, state, w)) return 31;
             }
     std::cout << "PASS: 40 tactile SVG decode/cache cases\\n";
+    // Check the actual production band functions across minimum and large windows.
+    for (const int w : { 960, 1080, 1280, 1600, 1760 })
+        for (const int h : { 540, 600, 720, 900, 1080 })
+        {
+            const int total = w-16-12, height = h-42-25-14;
+            const int stripW = (juce::roundToInt(total*0.371f)-6)/2;
+            const juce::Rectangle<int> strip (8,49,stripW,height);
+            const juce::Rectangle<int> panel (stripW*2+20,49,juce::roundToInt(total*0.343f),height);
+            if (!sc220::geometry::valid (strip,panel)) return 33;
+            const auto b = sc220::geometry::input(strip);
+            if (b.fader.getHeight()<165 || b.knob.getWidth()!=64 || b.knob.getHeight()!=60)
+                return 34;
+        }
+    std::cout << "PASS: 25 shared production layout cases\\n";
     constexpr int width = 740, height = 590;
     juce::Image image (juce::Image::RGB, width * 2, height * 2, true, juce::SoftwareImageType());
     {

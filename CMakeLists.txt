@@ -168,6 +168,10 @@ target_include_directories(SC220Live PRIVATE
 
 set(SC220_BUILD_COMMIT "unknown-local-build" CACHE STRING "Immutable source commit for diagnostics")
 target_compile_definitions(SC220Live PRIVATE SC220_BUILD_COMMIT="${SC220_BUILD_COMMIT}")
+# Make source and execution literals UTF-8 independent of the Windows code page.
+if(MSVC)
+    target_compile_options(SC220Live PRIVATE /utf-8)
+endif()
 target_compile_definitions(SC220Live PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0

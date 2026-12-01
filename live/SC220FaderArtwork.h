@@ -30,12 +30,12 @@ inline Role getRole (const juce::Slider& slider)
 // Fit horizontally to the native slider, not to a fixed bitmap or fixed dB grid.
 inline float railCentre (float x, float width) noexcept
 {
-    return x + width * (width < 48.0f ? 0.50f : 0.37f);
+    return x + width * (width < 48.0f ? 0.50f : 0.40f);
 }
 
 inline float capHeight (float width, float height) noexcept
 {
-    return juce::jmin (65.2f, width * 1.30f, height * 0.31f);
+    return juce::jmin (68.0f, width * 1.30f, height * 0.35f);
 }
 
 // JUCE's slider layout subtracts this radius on BOTH ends of travel.
@@ -91,7 +91,7 @@ inline void drawTrackAndScale (juce::Graphics& g, const juce::Slider& slider,
 
     // Match actual slider travel/skew, rather than copying the SVG's decorative
     // numbers or guessing the inset. The native slider owns all value mapping.
-    const float majorOuter = compact ? width * 0.44f : juce::jmin (21.0f, width * 0.29f);
+    const float majorOuter = compact ? width * 0.44f : juce::jmin (18.0f, width * 0.27f);
     const float majorInner = outerWidth * 0.5f + 1.5f;
     const float minorInner = juce::jmax (majorInner, majorOuter - 4.0f);
     const float labelX = centreX + majorOuter + 1.5f;
@@ -111,7 +111,7 @@ inline void drawTrackAndScale (juce::Graphics& g, const juce::Slider& slider,
         const float innerEdge = major ? majorInner : minorInner;
         const float length = majorOuter - innerEdge;
         g.setColour (juce::Colour (unity ? 0xffedf3f6 : major ? 0xff9a9a9a : 0xff828282)
-                         .withAlpha (alpha * (major ? 0.90f : 0.78f)));
+                         .withAlpha (alpha * (unity ? 0.95f : major ? 0.62f : 0.35f)));
         g.fillRoundedRectangle (centreX - majorOuter, position - thickness * 0.5f,
                                 length, thickness, thickness * 0.5f);
         g.fillRoundedRectangle (centreX + innerEdge, position - thickness * 0.5f,

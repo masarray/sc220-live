@@ -159,31 +159,25 @@ void SC220MainComponent::drawHeader (juce::Graphics& g)
 
     consoleText (g, "SC220 LIVE", {12,0,126,headerArea.getHeight()}, 18.0f,
                  juce::Colour (0xffe8eef2), juce::Justification::centredLeft);
-    // Restore the original device asset. Reserve an independent header region;
-    // selected SC220 input is bright only while its device is actually open.
+    // Owner-approved front-view asset is already tightly cropped with alpha.
+    // This illustration is device identity, not live hardware meter telemetry.
     const bool connected = looksLikeSc220Input (lastStatus.inputDevice) && lastStatus.deviceOpen;
     if (sc220Image.isValid())
     {
         const juce::Graphics::ScopedSaveState save (g);
         g.setOpacity (connected ? 1.0f : 0.32f);
-        const int sx = juce::jmin (36, sc220Image.getWidth()/8);
-        const int sy = juce::roundToInt (float(sc220Image.getHeight())*0.245f);
-        const int sw = sc220Image.getWidth()-2*sx;
-        const int sh = juce::jmin (sc220Image.getHeight()-sy,
-                                   juce::roundToInt(float(sc220Image.getHeight())*0.59f));
-        const auto cropped = sc220Image.getClippedImage ({sx,sy,sw,sh});
-        g.drawImageWithin (cropped, 143, 3, 65, headerArea.getHeight()-6,
+        g.drawImageWithin (sc220Image, 143, 3, 106, headerArea.getHeight()-6,
                            juce::RectanglePlacement::centred, false);
     }
-    consoleStatus (g, {214,0,128,headerArea.getHeight()}, connected,
+    consoleStatus (g, {257,0,128,headerArea.getHeight()}, connected,
                    connected ? "SC220 CONNECTED" : "SC220 OFFLINE");
     const bool stable = looksLikeSc220Input (lastStatus.inputDevice) && lastStatus.deviceOpen
         && lastStatus.outputIsVirtualCable && lastStatus.pcLoopbackRunning && lastStatus.lastError.isEmpty();
-    consoleStatus (g, {348,0,74,headerArea.getHeight()}, stable, stable ? "STABLE" : "SETUP");
+    consoleStatus (g, {391,0,74,headerArea.getHeight()}, stable, stable ? "STABLE" : "SETUP");
     const auto clock = lastStatus.sampleRate > 0.0 && lastStatus.bufferSize > 0
         ? juce::String (lastStatus.sampleRate / 1000.0, 1) + " kHz  /  " + juce::String (lastStatus.bufferSize) + " samples"
         : juce::String ("AUDIO OFFLINE");
-    consoleText (g, clock, {429,0,juce::jmax (0,goLiveButton.getX()-439),headerArea.getHeight()},
+    consoleText (g, clock, {472,0,juce::jmax (0,goLiveButton.getX()-482),headerArea.getHeight()},
                  10.0f, palette::muted, juce::Justification::centredLeft);
 }
 

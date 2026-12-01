@@ -22,3 +22,18 @@ foreach(required IN ITEMS "voiceFxButton" "monitorOutputBox" "musicCueButton")
   endif()
 endforeach()
 message(STATUS "PASS: SC220 canonical generated engine/UI/app sources")
+
+# Channel material mapping must survive the complete generated UI pipeline.
+foreach(required IN ITEMS
+    "sc220::fader::draw (g, slider, cap, alpha)"
+    "sc220::fader::capBounds (centreX, sliderPos)"
+    "sc220::fader::setRole (sc220Fader, sc220::fader::Role::mic)"
+    "sc220::fader::setRole (sc220MonoLeftFader, sc220::fader::Role::mic)"
+    "sc220::fader::setRole (sc220MonoRightFader, sc220::fader::Role::mic)"
+    "sc220::fader::setRole (pcFader, sc220::fader::Role::music)"
+    "sc220::fader::setRole (streamFader, sc220::fader::Role::master)")
+  string(FIND "${UI}" "${required}" found)
+  if(found EQUAL -1)
+    message(FATAL_ERROR "Fader material missing from effective UI: ${required}")
+  endif()
+endforeach()

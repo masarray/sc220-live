@@ -28,15 +28,14 @@ function(sc220_p6a_once variable_name label anchor replacement)
     set(${variable_name} "${_value}" PARENT_SCOPE)
 endfunction()
 
-# The artwork's optical centre is ~4 px to the right of its viewBox centre.
-# Shift only the visible SVG cap; JUCE's native slider hit area/value mapping
-# remains exactly centred on the rail.
+# The new artwork has a small lower-right shadow. Use its shared optical
+# placement helper; the native slider hit area/value mapping is unchanged.
 sc220_p6a_once(_ui "optically centred SVG fader thumb"
 [=[
         const auto cap = juce::Rectangle<float> (centreX - 20.0f, sliderPos - 34.0f, 40.0f, 68.0f);
 ]=]
 [=[
-        const auto cap = juce::Rectangle<float> (centreX - 16.0f, sliderPos - 34.0f, 40.0f, 68.0f);
+        const auto cap = sc220::fader::capBounds (centreX, sliderPos);
 ]=])
 
 # Replace the temporary Lucide speaker cue with the exact headphones SVG supplied

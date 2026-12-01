@@ -14,7 +14,7 @@ CMAKE = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
 GENERATED_PATH = ROOT / "build-sc220/generated/sc220-monitor/SC220MainComponent_Monitor.cpp"
 GENERATED = GENERATED_PATH.read_text(encoding="utf-8") if GENERATED_PATH.exists() else ""
 ALPHA_ASSET = ROOT / "assets/ui/sc220_mkii_device_alpha.png"
-FADER_SVG = (ROOT / "assets/ui/sc220_fader_thumb.svg").read_text(encoding="utf-8")
+FADER_SVG = [(ROOT / f"assets/ui/sc220_thumb_{role}.svg").read_text(encoding="utf-8") for role in ("mic", "music", "master")]
 
 checks: list[tuple[str, bool]] = []
 
@@ -170,7 +170,7 @@ check(
     and "const auto macroConsoleBay" in GENERATED,
 )
 check(
-    "14 original detailed fader is retained with a clean black backing shape",
+    "14 role-specific sculpted SVG faders retain lightweight black shadow",
     "capShadowPath" not in SOURCE
     and "drawForPath (g, capShadowPath)" not in SOURCE
     and "cap.translated (0.0f, 2.0f)" not in SOURCE
@@ -178,11 +178,9 @@ check(
     and "0xff313432" not in SOURCE
     and "cap.reduced (3.0f, 2.0f)" not in SOURCE
     and "cap.reduced (0.75f, 2.0f)" in SOURCE
-    and "faderThumb->drawWithin" in GENERATED
-    and "centreX - 16.0f, sliderPos - 34.0f" in GENERATED
-    and 'fill="#a1a1a1"' not in FADER_SVG
-    and 'fill="#000"/>' in FADER_SVG
-    and 'fill="#000" filter="url(#k)"' not in FADER_SVG,
+    and "sc220::fader::draw" in GENERATED
+    and "sc220::fader::capBounds (centreX, sliderPos)" in GENERATED
+    and all('<filter' not in svg and 'fill="#000000" fill-opacity=".32"' in svg for svg in FADER_SVG),
 )
 check(
     "P10 is final presentation authority and integrated label uses embedded Inter",

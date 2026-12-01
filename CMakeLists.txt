@@ -50,8 +50,10 @@ target_compile_definitions(SC220BundledVstSmoke PRIVATE JUCE_WEB_BROWSER=0 JUCE_
 # ---------------------------------------------------------------------------
 # Embedded UI assets
 # ---------------------------------------------------------------------------
+include(cmake/SC220FaderAssets.cmake)
 juce_add_binary_data(SC220LiveAssets
     SOURCES
+        ${SC220_FADER_ASSETS}
         assets/ui/askp_sphere_gloss.png
         assets/ui/askp_faceplate_brushed.png
         assets/ui/askp_chassis_grain.png

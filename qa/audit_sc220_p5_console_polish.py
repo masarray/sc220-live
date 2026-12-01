@@ -24,7 +24,7 @@ for needle, label in [
     ("volume_2_svg", "Lucide speaker"),
     ("MIXER-01\", \"SC220", "friendly SC220 endpoint alias"),
     ("inputArea.getBottom() - 44", "SC220 mute baseline"),
-    ("kSc220FaderThumbSvg", "SVG fader runtime"),
+    ("sc220::fader::draw", "SVG fader runtime"),
 ]:
     require(P5, needle, label)
 
@@ -38,12 +38,12 @@ for needle, label in [
     require(P5, needle, label)
 
 # The approved supplied fader artwork must exist as SVG, not a raster substitute.
-fader = ROOT / "assets" / "ui" / "sc220_fader_thumb.svg"
-if not fader.exists():
-    raise AssertionError("SC220 SVG fader asset is missing")
-fader_text = fader.read_text(encoding="utf-8")
-if "<svg" not in fader_text or "viewBox=" not in fader_text:
-    raise AssertionError("SC220 fader asset is not a valid scalable SVG surface")
+for role in ("mic", "music", "master"):
+    fader = ROOT / "assets" / "ui" / f"sc220_thumb_{role}.svg"
+    fader_text = fader.read_text(encoding="utf-8")
+    assert "<svg" in fader_text and "viewBox=" in fader_text
+    assert "<filter" not in fader_text and "<image" not in fader_text
+    assert 'fill="#000000" fill-opacity=".32"' in fader_text
 
 # App branding uses the canonical favicon package. CMake already consumes the
 # ui/favicon paths, so those files are intentionally byte-identical mirrors.

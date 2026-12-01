@@ -39,20 +39,22 @@ inline float normalised (float db) noexcept
 {
     return std::isfinite(db) ? juce::jlimit(0.0f,1.0f,(db+60.0f)/66.0f) : 0.0f;
 }
-// Position-locked color ramp, not level-dependent tint. Preserve the nominal
-// 18/25 and 22/25 warning thresholds of the original meter.
+// Continuous, position-locked ramp, including the upper warning region.
+// Keep the existing dB mapping and peak marker quantisation unchanged.
 inline juce::Colour segmentColour (int index, int count, juce::Colour green,
                                   juce::Colour amber, juce::Colour red) noexcept
 {
-    const float t = float(index+1)/float(count);
-    const auto emerald = juce::Colour(0xff22b84b);
+    const float t = count > 1 ? juce::jlimit(0.0f,1.0f,float(index)/float(count-1)) : 1.0f;
+    const auto emerald = juce::Colour(0xff1fa34b);
     const auto lime = juce::Colour(0xffb8dc38);
     const auto yellow = juce::Colour(0xfff1db35);
-    if ((index+1)*25>22*count) return red;
-    if ((index+1)*25>18*count)
-        return yellow.interpolatedWith(amber,juce::jlimit(0.0f,1.0f,(t-0.72f)/0.16f));
-    if (t<0.36f) return emerald.interpolatedWith(green,t/0.36f);
-    return green.interpolatedWith(lime,juce::jlimit(0.0f,1.0f,(t-0.36f)/0.36f));
+    const auto orange = juce::Colour(0xffff8028);
+    if (t <= 0.36f) return emerald.interpolatedWith(green,t/0.36f);
+    if (t <= 0.60f) return green.interpolatedWith(lime,(t-0.36f)/0.24f);
+    if (t <= 0.72f) return lime.interpolatedWith(yellow,(t-0.60f)/0.12f);
+    if (t <= 0.84f) return yellow.interpolatedWith(amber,(t-0.72f)/0.12f);
+    if (t <= 0.93f) return amber.interpolatedWith(orange,(t-0.84f)/0.09f);
+    return orange.interpolatedWith(red,juce::jlimit(0.0f,1.0f,(t-0.93f)/0.07f));
 }
 inline int activeCount (float db, int count) noexcept
 {

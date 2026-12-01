@@ -94,6 +94,27 @@ int main (int argc, char** argv)
                 if (art == nullptr || art != sc220::buttonArt::cap (ivory, state, w)) return 31;
             }
     std::cout << "PASS: 40 tactile SVG decode/cache cases\\n";
+    // The full ramp must reach red only at the top, with no flat red
+    // plateau or abrupt jump from green/lime to yellow at any meter size.
+    {
+        const juce::Colour green(0xff55d96b), amber(0xffffa41f), red(0xffff5f66);
+        for (int n=12;n<=48;++n)
+        {
+            const auto colour = [&](int i) { return sc220::meter::segmentColour(i,n,green,amber,red); };
+            if (colour(0)!=juce::Colour(0xff1fa34b) || colour(n-1)!=red
+                || colour(n-2)==red) return 51;
+            for (int i=1;i<n;++i)
+            {
+                const auto prev=colour(i-1), next=colour(i);
+                if (prev==next || next.getRed()<prev.getRed()) return 52;
+                const int delta=juce::jmax(std::abs(int(next.getRed())-int(prev.getRed())),
+                    std::abs(int(next.getGreen())-int(prev.getGreen())),
+                    std::abs(int(next.getBlue())-int(prev.getBlue())));
+                if (delta>64) return 53;
+            }
+        }
+    }
+    std::cout << "PASS: continuous green-to-red ramp, 37 segment counts\n";
     // Deterministic peak hold: independent channels, exact expiry, release
     // independent of timer frequency, retrigger, invalid input and clock reset.
     {

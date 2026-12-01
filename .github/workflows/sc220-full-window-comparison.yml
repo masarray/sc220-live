@@ -15,7 +15,7 @@ jobs:
       matrix:
         include:
           - variant: after
-            ref: 83a467154ffce507168cae8d4f0f75ae2be41447
+            ref: 704707d0e2fb05e35ba3da7d69f28bebc098415c
     steps:
       - uses: actions/checkout@v4
         with:

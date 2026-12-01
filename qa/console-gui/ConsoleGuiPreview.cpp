@@ -1,4 +1,5 @@
 #include "SC220ConsoleArtwork.h"
+#include "SC220ButtonArtwork.h"
 #include <iostream>
 
 struct PreviewLF : juce::LookAndFeel_V4
@@ -79,7 +80,17 @@ int main (int argc, char** argv)
             }
             slider.setLookAndFeel (nullptr);
         }
-    constexpr int width = 740, height = 440;
+    // Decode all approved assets at icon, FX power, regular and wide sizes.
+    for (bool ivory : { false, true })
+        for (auto state : { sc220::buttonArt::State::normal, sc220::buttonArt::State::active,
+                            sc220::buttonArt::State::pressed, sc220::buttonArt::State::disabled })
+            for (int w : { 22, 37, 80, 140, 240 })
+            {
+                const auto* art = sc220::buttonArt::cap (ivory, state, w);
+                if (art == nullptr || art != sc220::buttonArt::cap (ivory, state, w)) return 31;
+            }
+    std::cout << "PASS: 40 tactile SVG decode/cache cases\\n";
+    constexpr int width = 740, height = 590;
     juce::Image image (juce::Image::RGB, width * 2, height * 2, true, juce::SoftwareImageType());
     {
         juce::Graphics g (image);
@@ -123,6 +134,25 @@ int main (int argc, char** argv)
         sc220::console::drawRotary (g, 575, 318, 68, 68, 0.5f, -0.75f * pi, 0.75f * pi, false);
         g.setColour (juce::Colour (0xffa7b3bd));
         g.drawText ("DISABLED", 550, 390, 118, 22, juce::Justification::centred);
+        // Same native artwork path and text function as production.
+        for (int row = 0; row < 2; ++row)
+            for (int col = 0; col < 4; ++col)
+            {
+                const int x = 12 + col * 180, y = 450 + row * 42;
+                juce::TextButton button ("INSERT");
+                button.setBounds (0, 0, 142, 28);
+                sc220::buttonArt::Style style;
+                style.ivory = row != 0;
+                style.active = col == 1;
+                style.lit = style.active;
+                style.lamp = true;
+                style.pressed = col == 2;
+                style.enabled = col != 3;
+                const juce::Graphics::ScopedSaveState save (g);
+                g.addTransform (juce::AffineTransform::translation (float (x), float (y)));
+                sc220::buttonArt::draw (g, {0, 0, 142, 28}, style);
+                sc220::buttonArt::drawText (g, button, juce::Font (juce::FontOptions (11.0f)), style);
+            }
     }
     int dark = 0, light = 0, chromatic = 0;
     for (int y = 0; y < image.getHeight(); y += 4)

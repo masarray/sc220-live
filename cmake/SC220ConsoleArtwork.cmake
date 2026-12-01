@@ -1,7 +1,33 @@
 # Final presentation boundary on P25. Older generators keep their original
 # guards and layout anchors; only the final UI translation unit is affected.
 file(READ "${SC220_UI_MONITOR_GENERATED_SOURCE}" _ui)
-string(PREPEND _ui "#include \"SC220ConsoleArtwork.h\"\n")
+string(PREPEND _ui "#include \"SC220ConsoleArtwork.h\"\n#include \"SC220ButtonArtwork.h\"\n")
+
+# Preserve the P11 state properties, native Button input and existing fonts;
+# replace the old visual background/text only after earlier guards run.
+sc220_p5_range(_ui "approved V2 tactile button surface"
+[=[    void drawButtonBackground (juce::Graphics& g, juce::Button& button,]=]
+[=[    void drawComboBox (juce::Graphics& g, int width, int height, bool,]=]
+[=[    void drawButtonBackground (juce::Graphics& g, juce::Button& button,
+                               const juce::Colour&, bool highlighted, bool down) override
+    {
+        sc220::buttonArt::draw (g, button.getLocalBounds().toFloat(),
+                                sc220::buttonArt::styleFor (button, highlighted, down));
+    }
+
+    void drawButtonText (juce::Graphics& g, juce::TextButton& button,
+                         bool highlighted, bool down) override
+    {
+        const auto s = sc220::buttonArt::styleFor (button, highlighted, down);
+        const bool smallFx = static_cast<bool> (button.getProperties()["sc220FxPower"])
+                          || static_cast<bool> (button.getProperties()["sc220FxMenu"]);
+        const auto font = s.fxSlot ? interMediumFont (11.0f)
+                        : smallFx ? interFont (10.0f)
+                                  : getTextButtonFont (button, button.getHeight());
+        sc220::buttonArt::drawText (g, button, font, s);
+    }
+
+]=])
 
 # The established P5 helper replaces a unique method range. Keep the native
 # slider radius and non-vertical fallback; no changes to mouse or value law.

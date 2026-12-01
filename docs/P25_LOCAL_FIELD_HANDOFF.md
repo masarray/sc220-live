@@ -7,13 +7,8 @@ The previous CI job qualified the package but retained only its receipt. The old
 ## Run on the authorized Windows x64 development workstation
 Requirements: Git, Python, CMake/CTest, Visual Studio 2022 Desktop C++ workload/Windows SDK, network access to pinned dependencies. Use a short unused worktree path. PowerShell:
 ```powershell
-git fetch origin ui/sc220-p25-industrial-console
-git fetch origin qa/sc220-p25-local-field-handoff
-$launcher = Join-Path $env:TEMP 'SC220-P25-local-field.ps1'
-git show FETCH_HEAD:scripts/build-p25-local-field.ps1 | Set-Content -LiteralPath $launcher -Encoding UTF8
-# More robust: fetch the named branch explicitly if FETCH_HEAD was replaced:
-# git show origin/qa/sc220-p25-local-field-handoff:scripts/build-p25-local-field.ps1
-& $launcher -Repository (Get-Location).Path -Worktree C:\sc220-p25-field
+# Save Start-SC220-P25-Field.ps1 from this QA branch, review it, then run:
+& .\Start-SC220-P25-Field.ps1 -Repository C:\path\to\sc220-live -Worktree C:\sc220-p25-field
 ```
 The launcher is not part of the frozen production commit. It builds that exact source in a new detached worktree, runs source audits, CTest, four pinned VST3 host checks and ZIP verification. It leaves the archive, matching receipt and build tree on the workstation. Existing checkout and branches are unchanged. If a step fails, stop and retain logs; do not substitute an older archive or claim PASS.
 
@@ -22,3 +17,5 @@ Extract the entire verified ZIP into a new directory. Retain its SHA256 receipt.
 
 ## Publication boundary
 Local development use only by authorized personnel; no GitHub release, artifact upload, driver installation or source visibility change. The historical CI ZIP hash is not the hash of a new local package. Direct renderer and plugin distribution rights, source visibility policy, main integration and public release approval remain external gates. Stable installer qualification is separate. The launcher is source-equivalent to successful CI steps; it has not been executed on this workstation by the assistant.
+
+The entrypoint pins both the qualified production source and original reviewed launcher, checks the repository origin, rejects an existing destination, and verifies that ZIP and receipt exist. It does not change the current checkout or publish anything. Windows execution remains NOT RUN.

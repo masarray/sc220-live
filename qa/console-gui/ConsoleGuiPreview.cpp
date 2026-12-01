@@ -106,8 +106,8 @@ int main (int argc, char** argv)
             const auto mic = sc220::geometry::input(sections.mic);
             const auto music = sc220::geometry::input(sections.music);
             const auto output = sc220::geometry::output(sections.master,mic.meter);
-            if (mic.meter.getSize()!=music.meter.getSize()
-                || mic.meter.getSize()!=output.meter.getSize()
+            if (mic.meter.getWidth()!=music.meter.getWidth() || mic.meter.getHeight()!=music.meter.getHeight()
+                || mic.meter.getWidth()!=output.meter.getWidth() || mic.meter.getHeight()!=output.meter.getHeight()
                 || mic.meter.getY()!=music.meter.getY() || mic.meter.getY()!=output.meter.getY()
                 || !output.stream.contains(output.meter) || !output.stream.contains(output.fader)
                 || output.meter.intersects(output.fader) || output.meter.intersects(output.mute)

@@ -1,0 +1,42 @@
+name: SC220 isolated P22 telemetry closure
+on:
+  push:
+    branches: [qa/sc220-p25-telemetry-closure]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stress:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile unchanged transport and diagnostic regression (Linux)
+        if: runner.os == 'Linux'
+        run: g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -I. qa/RealtimeTelemetryAudit.cpp -o p22-audit
+      - name: Compile unchanged transport and diagnostic regression (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw "MSVC installation missing" }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /std:c++17 /EHsc /O2 /I. qa\RealtimeTelemetryAudit.cpp /Fe:p22-audit.exe"
+          if ($LASTEXITCODE -ne 0) { throw "P22 compile failed" }
+      - name: Repeat original acceptance criteria without retries or waivers
+        shell: pwsh
+        run: |
+          $exe = if ($IsWindows) { "./p22-audit.exe" } else { "./p22-audit" }
+          $failures = 0
+          for ($i=1; $i -le 10; $i++) {
+            Write-Host "=== P22 iteration $i/10 ==="
+            & $exe
+            if ($LASTEXITCODE -ne 0) { $failures++; Write-Host "FAIL exit=$LASTEXITCODE" }
+          }
+          Write-Host "P22 aggregate: $($i-1-$failures)/10 PASS"
+          if ($failures -gt 0) { throw "$failures P22 failures" }

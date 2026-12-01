@@ -87,14 +87,22 @@ int main()
     // detect stale/reordered/reused slots, not just identical stereo samples.
     std::atomic<int> last { 0 };
     std::atomic<int> observed { 0 };
+    std::atomic<int> firstOrderId { 0 }, firstPayloadId { 0 }, firstPrevious { 0 };
     error.store (false);
     if (! transport.start (48000.0, 256, [&] (float* l, float* r, int n, bool reset) noexcept {
         const int id = static_cast<int> (l[0]);
         const int prev = last.load (std::memory_order_relaxed);
-        if (id <= prev || (! reset && id != prev + 1)) error.store (true);
+        if (id <= prev || (! reset && id != prev + 1))
+        {
+            if (firstOrderId.load() == 0) { firstPrevious.store(prev); firstOrderId.store(id); }
+            error.store (true);
+        }
         for (int i = 0; i < n; ++i)
             if (l[i] != static_cast<float> (id) + 0.25f * i || r[i] != -l[i])
+            {
+                if (firstPayloadId.load() == 0) firstPayloadId.store(id);
                 error.store (true);
+            }
         last.store (id);
         ++observed;
     })) return 11;
@@ -112,9 +120,19 @@ int main()
     }
     left[0] = attempts + 1.0f;
     right[0] = -left[0];
-    if (! waitFor ([&] { return transport.push (left.data(), right.data(), 1, true); })
-        || ! waitFor ([&] { return transport.valid() && last.load() == attempts + 1; })
-        || observed.load() < 2 || error.load()) return 12;
+    const bool finalEnqueued = waitFor ([&] { return transport.push (left.data(), right.data(), 1, true); });
+    const bool finalObserved = finalEnqueued && waitFor ([&] { return transport.valid() && last.load() == attempts + 1; });
+    const bool passed = finalObserved && observed.load() >= 2 && !error.load();
+    if (!passed)
+    {
+        std::cerr << "P22 STRESS FAILURE: finalEnqueued=" << finalEnqueued
+                  << " finalObserved=" << finalObserved << " last=" << last.load()
+                  << " observed=" << observed.load() << " dropped=" << transport.droppedBlocks()
+                  << " generation=" << transport.generation() << " valid=" << transport.valid()
+                  << " firstOrderId=" << firstOrderId.load() << " previous=" << firstPrevious.load()
+                  << " firstPayloadId=" << firstPayloadId.load() << " error=" << error.load() << '\n';
+        return 12;
+    }
     transport.stop();
     std::cout << "PASS: P22 callback histogram + stereo SPSC variable blocks, overflow, reset, restart, 100000 stress attempts\n";
     return 0;

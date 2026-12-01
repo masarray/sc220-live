@@ -1,0 +1,105 @@
+#include "SC220ConsoleArtwork.h"
+#include <iostream>
+
+struct PreviewLF : juce::LookAndFeel_V4
+{
+    int getSliderThumbRadius (juce::Slider&) override { return 34; }
+};
+void setup (juce::Slider& s, PreviewLF& lf, int w, int h)
+{
+    s.setLookAndFeel (&lf);
+    s.setSliderStyle (juce::Slider::LinearVertical);
+    s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    s.setRange (-60.0, 12.0, 0.1);
+    s.setBounds (0, 0, w, h);
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    using namespace sc220::fader;
+    PreviewLF lf;
+    if (! sc220::console::rotaryArtwork()
+        || sc220::console::rotaryArtwork() != sc220::console::rotaryArtwork()) return 1;
+    for (const auto role : { Role::mic, Role::music, Role::master })
+        if (! artwork (role)) return 2;
+    for (int w : { 35, 54, 60, 68 })
+        for (int h : { 158, 190, 240 })
+        {
+            juce::Slider slider;
+            setup (slider, lf, w, h);
+            const float cx = railCentre (0, static_cast<float> (w));
+            const auto high = slider.getPositionOfValue (12.0);
+            const auto low = slider.getPositionOfValue (-60.0);
+            if (!(high < slider.getPositionOfValue (0.0) && slider.getPositionOfValue (0.0) < low)) return 3;
+            for (float pos : { high, low })
+            {
+                const auto cap = capBounds (cx, pos, static_cast<float> (w), static_cast<float> (h));
+                if (cap.getX() < 0.0f || cap.getRight() > w || cap.getY() < 0.0f || cap.getBottom() > h)
+                    return 4;
+            }
+            slider.setLookAndFeel (nullptr);
+        }
+    constexpr int width = 740, height = 440;
+    juce::Image image (juce::Image::RGB, width * 2, height * 2, true, juce::SoftwareImageType());
+    {
+        juce::Graphics g (image);
+        g.addTransform (juce::AffineTransform::scale (2.0f));
+        g.fillAll (juce::Colour (0xff10151a));
+        g.setColour (juce::Colour (0xffe8eef2));
+        g.setFont (juce::Font (juce::FontOptions (12.0f)));
+        g.drawText ("P25  /  PRODUCTION ARTWORK COMPONENT PREVIEW", 12, 8, 716, 22,
+                    juce::Justification::centredLeft);
+        const Role roles[] { Role::mic, Role::mic, Role::mic, Role::music, Role::master };
+        const char* names[] { "MIC", "CH1", "CH2", "MUSIC", "MASTER" };
+        const int widths[] { 54, 35, 35, 54, 60 };
+        for (int i = 0; i < 5; ++i)
+        {
+            const int x = 12 + i * 92, y = 48;
+            g.setColour (juce::Colour (0xff1d252d));
+            g.fillRoundedRectangle (float (x), float (y), 86.0f, 258.0f, 4.0f);
+            g.setColour (juce::Colour (0xffe8eef2));
+            g.setFont (juce::Font (juce::FontOptions (11.0f)));
+            g.drawText (names[i], x, y + 3, 86, 17, juce::Justification::centred);
+            juce::Slider slider;
+            setup (slider, lf, widths[i], 220);
+            setRole (slider, roles[i]);
+            const auto w = float (widths[i]);
+            const auto pos = slider.getPositionOfValue (-6.0 - i * 3.0);
+            const juce::Graphics::ScopedSaveState save (g);
+            g.addTransform (juce::AffineTransform::translation (float (x) + (86.0f - w) * 0.5f, float (y + 24)));
+            const auto cx = railCentre (0.0f, w);
+            drawTrackAndScale (g, slider, cx, 0, 0, w, 220, 1.0f, juce::Font (juce::FontOptions (9.0f)));
+            draw (g, slider, capBounds (cx, pos, w, 220), 1.0f);
+            slider.setLookAndFeel (nullptr);
+        }
+        const float pi = juce::MathConstants<float>::pi;
+        for (int i = 0; i < 5; ++i)
+        {
+            const int x = 12 + i * 92, y = 322;
+            sc220::console::drawRotary (g, x + 8, y, 70, 70, float (i) / 4.0f,
+                                      -0.75f * pi, 0.75f * pi, true);
+        }
+        sc220::console::drawRotary (g, 510, 60, 190, 190, 0.62f, -0.75f * pi, 0.75f * pi, true);
+        sc220::console::drawRotary (g, 575, 318, 68, 68, 0.5f, -0.75f * pi, 0.75f * pi, false);
+        g.setColour (juce::Colour (0xffa7b3bd));
+        g.drawText ("DISABLED", 550, 390, 118, 22, juce::Justification::centred);
+    }
+    int dark = 0, light = 0, chromatic = 0;
+    for (int y = 0; y < image.getHeight(); y += 4)
+        for (int x = 0; x < image.getWidth(); x += 4)
+        {
+            const auto p = image.getPixelAt (x, y);
+            if (p.getBrightness() < 0.18f) ++dark;
+            if (p.getBrightness() > 0.60f) ++light;
+            if (p.getSaturation() > 0.40f && p.getBrightness() > 0.30f) ++chromatic;
+        }
+    if (dark < 100 || light < 100 || chromatic < 30) return 5;
+    const auto output = juce::File::getCurrentWorkingDirectory().getChildFile (
+        argc > 1 ? juce::String::fromUTF8 (argv[1]) : juce::String ("sc220-console-components.png"));
+    if (output.existsAsFile() && ! output.deleteFile()) return 6;
+    juce::FileOutputStream stream (output);
+    if (! stream.openedOk() || ! juce::PNGImageFormat().writeImageToStream (image, stream)) return 7;
+    std::cout << "PASS: production artwork decode, travel endpoints and nonblank render\n";
+    return 0;
+}

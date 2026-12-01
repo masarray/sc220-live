@@ -184,3 +184,4 @@ include("${CMAKE_CURRENT_LIST_DIR}/SC220P23Session.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SC220P24Qualification.cmake")
 # P25: share one post-duck music lane; remove the historical duplicate cue bus.
 include("${CMAKE_CURRENT_LIST_DIR}/SC220P25Routing.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/SC220ConsoleArtwork.cmake")

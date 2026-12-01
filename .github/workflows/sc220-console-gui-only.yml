@@ -1,0 +1,36 @@
+name: SC220 P25 Console GUI-only
+on:
+  push:
+    branches: [ui/sc220-p25-industrial-console]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sc220-console-gui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gui:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate effective P25 source
+        run: cmake -P qa/verify_effective_cmake_pipeline.cmake
+      - name: Configure standalone artwork renderer
+        run: cmake -S qa/console-gui -B build-console-gui -G "Visual Studio 17 2022" -A x64
+      - name: Build GUI components only
+        run: cmake --build build-console-gui --config Release --target SC220ConsoleGuiPreview --parallel 2
+      - name: Render production components
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-console-gui/SC220ConsoleGuiPreview_artefacts -Recurse -Filter SC220ConsoleGuiPreview.exe | Select-Object -First 1
+          if (!$exe) { throw "Preview executable not found" }
+          & $exe.FullName "$PWD/sc220-console-components.png"
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path sc220-console-components.png)) { throw "Visual preview failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sc220-p25-console-components
+          path: sc220-console-components.png
+          if-no-files-found: error

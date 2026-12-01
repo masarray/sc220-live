@@ -173,9 +173,9 @@ inline void draw (juce::Graphics& g, const juce::Slider& slider,
         .withCentre ({ cap.getCentreX() - 2.1f * scale, cap.getCentreY() - 2.3f * scale });
     g.setColour (juce::Colours::black.withAlpha (0.32f * alpha));
     g.fillRoundedRectangle (body.translated (2.0f, 2.0f), 3.0f);
-    const auto colour = role == Role::mic ? juce::Colour (0xff5d7a91)
-                      : role == Role::music ? juce::Colour (0xff4c818a)
-                                            : juce::Colour (0xff84939d);
+    const auto colour = role == Role::mic ? juce::Colour (0xff2367aa)
+                      : role == Role::music ? juce::Colour (0xff187c70)
+                                            : juce::Colour (0xff838480);
     g.setColour (colour.withAlpha (alpha));
     g.fillRoundedRectangle (body, 3.0f);
     g.setColour ((role == Role::master ? juce::Colour (0xff17212a) : juce::Colours::white)

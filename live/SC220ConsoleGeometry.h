@@ -67,7 +67,9 @@ inline OutputBands output (Rect master, Rect referenceMeter)
     b.loudness = master.reduced (10,0).withY (master.getY()+34).withHeight (loudH);
     auto buses = master.reduced (12,0).withTop (b.loudness.getBottom()+33)
                      .withBottom (master.getBottom()-10);
-    b.stream = buses.removeFromLeft ((buses.getWidth()-10)/2);
+    // At minimum width the scaled meter needs 16 extra pixels; give the
+    // broadcast fader precedence over the more compact monitor controls.
+    b.stream = buses.removeFromLeft (juce::jmax (130,(buses.getWidth()-10)/2));
     buses.removeFromLeft (10);
     b.monitor = buses;
     // All three meters share precisely the same vertical span and width.

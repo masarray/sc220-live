@@ -28,7 +28,7 @@ jobs:
           $exe = Get-ChildItem build-console-gui/SC220ConsoleGuiPreview_artefacts -Recurse -Filter SC220ConsoleGuiPreview.exe | Select-Object -First 1
           if (!$exe) { throw "Preview executable not found" }
           & $exe.FullName "$PWD/sc220-console-components.png"
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path sc220-console-components.png)) { throw "Visual preview failed" }
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path sc220-console-components.png)) { throw "Visual preview failed (exit $LASTEXITCODE)" }
       - uses: actions/upload-artifact@v4
         with:
           name: sc220-p25-console-components

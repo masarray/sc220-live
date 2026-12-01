@@ -45,34 +45,53 @@ inline int scaleY (const Geometry& g, float db) noexcept
 {
     return g.bottom-juce::roundToInt(normalised(db)*float(g.count*g.pitch));
 }
+struct ScaleMark
+{
+    int db=0, y=0;
+    juce::Rectangle<int> caption;
+    bool visible=false;
+};
+inline std::array<ScaleMark,9> scaleMarks (juce::Rectangle<int> bounds, const Geometry& g)
+{
+    std::array<ScaleMark,9> result{};
+    if (bounds.getWidth()<48 || g.count==0) return result;
+    const int x=bounds.getX()+28;
+    // Prioritise 0 and endpoints, then add remaining labels if they fit.
+    // Ticks stay at the calibrated coordinate; only caption centres may shift.
+    constexpr int values[]{0,6,-60,-12,-24,-36,-48,-6,-18};
+    for (size_t i=0;i<result.size();++i)
+    {
+        auto& m=result[i];
+        m.db=values[i];
+        m.y=scaleY(g,float(m.db));
+        const int top=juce::jlimit(bounds.getY()+12,bounds.getBottom()-11,m.y-5);
+        m.caption={x+4,top,bounds.getRight()-x-5,11};
+        m.visible=true;
+        for(size_t j=0;j<i;++j)
+            if(result[j].visible && result[j].caption.expanded(0,1).intersects(m.caption))
+                m.visible=false;
+    }
+    return result;
+}
 inline void drawScale (juce::Graphics& gr, juce::Rectangle<int> bounds,
                        const Geometry& g, juce::Font font, juce::Colour ink)
 {
     if (bounds.getWidth()<48 || g.count==0) return;
-    const int x=bounds.getX()+30;
-    const int right=bounds.getRight()-1;
+    const int x=bounds.getX()+28;
     gr.setFont(font.withHeight(9.0f));
     gr.setColour(ink.withAlpha(0.85f));
-    gr.drawFittedText("dB", {x,bounds.getY()+2,right-x,16},
+    gr.drawFittedText("dB", {x,bounds.getY(),bounds.getRight()-x-1,11},
                       juce::Justification::centredRight,1);
-    constexpr int marks[] {6,0,-6,-12,-18,-24,-36,-48,-60};
-    int previousY=-1000;
-    for (const int db : marks)
+    for (const auto& m : scaleMarks(bounds,g))
     {
-        // Keep endpoint captions inside the LED span and below the header.
-        const int y=juce::jlimit(g.cell(0,g.count-1).getY()+5,g.bottom-5,scaleY(g,float(db)));
-        if (y-previousY<12 && db!=0) continue;
-        // At compact heights reserve space for the full-scale reference.
-        if (db==6 && scaleY(g,0)-y<12) continue;
-        if (y-previousY<12) continue;
-        previousY=y;
-        const bool reference=db==0;
+        if (!m.visible) continue;
+        const bool reference=m.db==0;
         gr.setColour(ink.withAlpha(reference?0.92f:0.46f));
-        gr.fillRect(x,y,reference?4:3,1);
+        gr.fillRect(x,m.y,reference?4:3,1);
         gr.setColour(reference?juce::Colour(0xffe2e9ed):ink.withAlpha(0.88f));
-        const char* label=db==6?"+6":db==0?"0":db==-6?"-6":db==-12?"-12":
-                          db==-18?"-18":db==-24?"-24":db==-36?"-36":db==-48?"-48":"-60";
-        gr.drawFittedText(label,{x+5,y-5,right-x-5,11},juce::Justification::centredRight,1);
+        const char* label=m.db==6?"+6":m.db==0?"0":m.db==-6?"-6":m.db==-12?"-12":
+                          m.db==-18?"-18":m.db==-24?"-24":m.db==-36?"-36":m.db==-48?"-48":"-60";
+        gr.drawFittedText(label,m.caption,juce::Justification::centredRight,1);
     }
 }
 // Continuous, position-locked ramp, including the upper warning region.
@@ -80,17 +99,29 @@ inline void drawScale (juce::Graphics& gr, juce::Rectangle<int> bounds,
 inline juce::Colour segmentColour (int index, int count, juce::Colour green,
                                   juce::Colour amber, juce::Colour red) noexcept
 {
-    const float t = count > 1 ? juce::jlimit(0.0f,1.0f,float(index)/float(count-1)) : 1.0f;
+    // Explicit endpoint values avoid floating-point cancellation in the
+    // final stop and platform-dependent packed 8-bit interpolation.
+    if (count<=1 || index>=count-1) return red;
+    if (index<=0) return juce::Colour(0xff1fa34b);
+    const float t=float(index)/float(count-1);
+    const auto mix=[](juce::Colour a,juce::Colour b,float f)
+    {
+        const auto channel=[f](int x,int y) { return static_cast<juce::uint8>(
+            juce::jlimit(0,255,juce::roundToInt(float(x)+float(y-x)*f))); };
+        return juce::Colour(channel(a.getRed(),b.getRed()),
+                            channel(a.getGreen(),b.getGreen()),
+                            channel(a.getBlue(),b.getBlue()));
+    };
     const auto emerald = juce::Colour(0xff1fa34b);
     const auto lime = juce::Colour(0xffb8dc38);
     const auto yellow = juce::Colour(0xfff1db35);
     const auto orange = juce::Colour(0xffff802b);
-    if (t <= 0.36f) return emerald.interpolatedWith(green,t/0.36f);
-    if (t <= 0.60f) return green.interpolatedWith(lime,(t-0.36f)/0.24f);
-    if (t <= 0.72f) return lime.interpolatedWith(yellow,(t-0.60f)/0.12f);
-    if (t <= 0.84f) return yellow.interpolatedWith(amber,(t-0.72f)/0.12f);
-    if (t <= 0.93f) return amber.interpolatedWith(orange,(t-0.84f)/0.09f);
-    return orange.interpolatedWith(red,juce::jlimit(0.0f,1.0f,(t-0.93f)/0.07f));
+    if (t <= 0.36f) return mix(emerald,green,t/0.36f);
+    if (t <= 0.60f) return mix(green,lime,(t-0.36f)/0.24f);
+    if (t <= 0.72f) return mix(lime,yellow,(t-0.60f)/0.12f);
+    if (t <= 0.84f) return mix(yellow,amber,(t-0.72f)/0.12f);
+    if (t <= 0.93f) return mix(amber,orange,(t-0.84f)/0.09f);
+    return mix(orange,red,juce::jlimit(0.0f,1.0f,(t-0.93f)/0.07f));
 }
 inline int activeCount (float db, int count) noexcept
 {

@@ -162,7 +162,18 @@ int main (int argc, char** argv)
             if (sc220::meter::scaleY(led,-60.0f)!=led.bottom
                 || sc220::meter::scaleY(led,6.0f)!=led.bottom-led.count*led.pitch
                 || sc220::meter::scaleY(led,0.0f)>=sc220::meter::scaleY(led,-6.0f)
-                || led.cell(1,0).getRight()>=30) return 54;
+                || led.cell(1,0).getRight()>=28 || output.fader.getWidth()<75) return 54;
+            const auto marks=sc220::meter::scaleMarks(local,led);
+            if (!marks[0].visible || marks[0].db!=0) return 55;
+            for(size_t i=0;i<marks.size();++i)
+            {
+                const auto& m=marks[i];
+                if(!m.visible) continue;
+                if(!local.contains(m.caption) || m.y!=sc220::meter::scaleY(led,float(m.db))
+                    || m.y<0 || m.y>=local.getHeight()) return 56;
+                for(size_t j=0;j<i;++j)
+                    if(marks[j].visible && marks[j].caption.intersects(m.caption)) return 57;
+            }
             for (int ch=0;ch<2;++ch)
                 for (int i=0;i<led.count;++i)
                 {
@@ -273,7 +284,7 @@ int main (int argc, char** argv)
             || painted.getWidth() < 2.8f*painted.getHeight()) return 38;
     }
     std::cout << "PASS: production device PNG, aspect-fit, clipping and opacity at 1x/2x/3x\n";
-    constexpr int width = 740, height = 590;
+    constexpr int width = 920, height = 590;
     juce::Image image (juce::Image::RGB, width * 2, height * 2, true, juce::SoftwareImageType());
     {
         juce::Graphics g (image);
@@ -341,6 +352,20 @@ int main (int argc, char** argv)
         g.setColour (juce::Colour (0xffc4cdd3));
         g.drawText ("CONNECTED", 124, 540, 76, 36, juce::Justification::centredLeft);
         g.drawText ("OFFLINE", 310, 540, 100, 36, juce::Justification::centredLeft);
+        // Actual shared native meter renderer with controlled signal samples.
+        // No audio device is opened and no telemetry is fabricated in production.
+        g.drawText ("METER / TEST SIGNALS", 740, 8, 176, 22, juce::Justification::centred);
+        const char* meterNames[]{"MIC","MUSIC","MASTER"};
+        for(int i=0;i<3;++i)
+        {
+            const int x=742+i*57;
+            g.setColour(juce::Colour(0xffc4cdd3));
+            g.drawText(meterNames[i],x,35,48,18,juce::Justification::centred);
+            sc220::meter::draw(g,{x,55,48,334},-18.0f+4.0f*i,-24.0f+5.0f*i,
+                juce::Font(juce::FontOptions(8.0f)),juce::Colour(0xffabb8c0),
+                juce::Colour(0xff55d96b),juce::Colour(0xffffa41f),juce::Colour(0xffff5f66),
+                -3.0f+3.0f*i,-6.0f+3.0f*i);
+        }
     }
     int dark = 0, light = 0, chromatic = 0;
     for (int y = 0; y < image.getHeight(); y += 4)

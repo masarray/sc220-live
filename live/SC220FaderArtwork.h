@@ -38,6 +38,15 @@ inline float capHeight (float width, float height) noexcept
     return juce::jmin (65.2f, width * 1.30f, height * 0.31f);
 }
 
+// JUCE's slider layout subtracts this radius on BOTH ends of travel.
+// Size the artwork against the complete component, not the already-inset
+// slider region. Reserve enough room for its asymmetric cast shadow.
+inline int thumbRadius (const juce::Slider& slider) noexcept
+{
+    return juce::jmax (1, static_cast<int> (std::ceil (
+        capHeight (float (slider.getWidth()), float (slider.getHeight())) * 0.52f)) + 1);
+}
+
 inline juce::Rectangle<float> capBounds (float centreX, float sliderPos,
                                          float width, float height) noexcept
 {
@@ -82,7 +91,7 @@ inline void drawTrackAndScale (juce::Graphics& g, const juce::Slider& slider,
 
     // Match actual slider travel/skew, rather than copying the SVG's decorative
     // numbers or guessing the inset. The native slider owns all value mapping.
-    const float majorOuter = compact ? width * 0.44f : width * 0.29f;
+    const float majorOuter = compact ? width * 0.44f : juce::jmin (21.0f, width * 0.29f);
     const float majorInner = outerWidth * 0.5f + 1.5f;
     const float minorInner = juce::jmax (majorInner, majorOuter - 4.0f);
     const float labelX = centreX + majorOuter + 1.5f;

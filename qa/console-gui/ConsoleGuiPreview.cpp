@@ -4,7 +4,7 @@
 
 struct PreviewLF : juce::LookAndFeel_V4
 {
-    int getSliderThumbRadius (juce::Slider&) override { return 34; }
+    int getSliderThumbRadius (juce::Slider& s) override { return sc220::fader::thumbRadius (s); }
 };
 void setup (juce::Slider& s, PreviewLF& lf, int w, int h)
 {
@@ -63,8 +63,8 @@ int main (int argc, char** argv)
     std::cout << "PASS: 15 native direct-render parity and clipping cases\\n";
     for (const auto role : { Role::mic, Role::music, Role::master })
         if (! artwork (role)) return 2;
-    for (int w : { 35, 54, 60, 68 })
-        for (int h : { 158, 190, 240 })
+    for (int w : { 30, 35, 54, 60, 68, 100, 150 })
+        for (int h : { 110, 140, 158, 190, 240, 400 })
         {
             juce::Slider slider;
             setup (slider, lf, w, h);
@@ -72,6 +72,7 @@ int main (int argc, char** argv)
             const auto high = slider.getPositionOfValue (12.0);
             const auto low = slider.getPositionOfValue (-60.0);
             if (!(high < slider.getPositionOfValue (0.0) && slider.getPositionOfValue (0.0) < low)) return 3;
+            if (low - high < h * 0.62f) return 32;
             for (float pos : { high, low })
             {
                 const auto cap = capBounds (cx, pos, static_cast<float> (w), static_cast<float> (h));

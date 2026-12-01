@@ -3,6 +3,14 @@
 file(READ "${SC220_UI_MONITOR_GENERATED_SOURCE}" _ui)
 string(PREPEND _ui "#include \"SC220ConsoleArtwork.h\"\n#include \"SC220ButtonArtwork.h\"\n")
 
+# Replace the fixed 34px inset with the exact same geometry used by artwork
+# and the standalone JUCE test. No change to value law or drag semantics.
+sc220_p5_once(_ui "calibrated fader travel inset"
+[=[        if (slider.getSliderStyle() == juce::Slider::LinearVertical)
+            return 34;]=]
+[=[        if (slider.getSliderStyle() == juce::Slider::LinearVertical)
+            return sc220::fader::thumbRadius (slider);]=])
+
 # Preserve the P11 state properties, native Button input and existing fonts;
 # replace the old visual background/text only after earlier guards run.
 sc220_p5_range(_ui "approved V2 tactile button surface"
@@ -60,11 +68,15 @@ sc220_p5_range(_ui "complete calibrated vector fader renderer"
         const float alpha = slider.isEnabled() ? 1.0f : 0.36f;
         const float centreX = sc220::fader::railCentre (static_cast<float> (x),
                                                        static_cast<float> (width));
-        sc220::fader::drawTrackAndScale (g, slider, centreX, static_cast<float> (x),
-            static_cast<float> (y), static_cast<float> (width), static_cast<float> (height),
+        // Vertical faders have no text box. JUCE gives us an inset travel
+        // rectangle, not the complete component. Use actual native value
+        // coordinates but size and clip artwork against the whole surface.
+        const auto surface = slider.getLocalBounds().toFloat();
+        sc220::fader::drawTrackAndScale (g, slider, centreX, surface.getX(),
+            surface.getY(), surface.getWidth(), surface.getHeight(),
             alpha, interFont (9.0f));
         const auto cap = sc220::fader::capBounds (centreX, sliderPos,
-            static_cast<float> (width), static_cast<float> (height));
+            surface.getWidth(), surface.getHeight());
         sc220::fader::draw (g, slider, cap, alpha);
     }
 

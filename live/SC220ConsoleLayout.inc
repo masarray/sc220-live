@@ -66,7 +66,7 @@ void SC220MainComponent::drawInputSurface (juce::Graphics& g)
     {
         const auto strip = channel == 0 ? sc220StripArea : pcStripArea;
         consolePlate (g, strip);
-        consoleTitle (g, strip, channel == 0 ? "01  /  MIC · SC220" : "02  /  MUSIC · PC",
+        consoleTitle (g, strip, channel == 0 ? "01  /  MIC / SC220" : "02  /  MUSIC / PC",
                       juce::Colour (channel == 0 ? 0xffe3e5e3 : 0xff579bd1));
         const auto status = strip.reduced (10, 0).withY (strip.getY() + 29).withHeight (17);
         if (channel == 0)
@@ -117,7 +117,7 @@ void SC220MainComponent::drawInputSurface (juce::Graphics& g)
 void SC220MainComponent::drawSignatureSurface (juce::Graphics& g)
 {
     consolePlate (g, signatureArea);
-    consoleTitle (g, signatureArea, "03  /  SIGNATURE · PROCESSING", palette::cyan);
+    consoleTitle (g, signatureArea, "03  /  SIGNATURE / PROCESSING", palette::cyan);
     consoleInset (g, spectrumDisplay->getBounds().expanded (3));
     const auto bay = signatureArea.reduced (9, 0).withTop (spectrumDisplay->getBottom() + 8)
                        .withBottom (signatureArea.getBottom() - 9);
@@ -142,7 +142,7 @@ void SC220MainComponent::drawSignatureSurface (juce::Graphics& g)
 void SC220MainComponent::drawMasterSurface (juce::Graphics& g)
 {
     consolePlate (g, masterArea);
-    consoleTitle (g, masterArea, "04  /  MASTER · OUTPUT", juce::Colour (0xffd85254));
+    consoleTitle (g, masterArea, "04  /  MASTER / OUTPUT", juce::Colour (0xffd85254));
     consoleInset (g, masterArea.reduced (9, 0).withTop (masterArea.getY() + 31)
                         .withBottom (loudnessDisplay->getBottom() + 3));
     const auto stream = outputBox.getBounds();

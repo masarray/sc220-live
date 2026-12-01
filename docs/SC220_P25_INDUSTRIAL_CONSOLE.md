@@ -35,3 +35,6 @@ Owner feedback: V2 buttons visually overwhelm rotary knobs. Local native C++ pro
 
 ## Compact native closure batch
 Port the approved 960x540 local composition to actual JUCE: startup/minimum 960x540, full-width six FX slots, compact trim/duck, long fader wells, 3+2 Reverb-SIS macros, numeric LUFS-M/I/dBTP using unchanged P3/P22 readings, separate broadcast and monitor, compact truthful header/footer. Small active buttons keep a restrained state cue; V3 relief, fader and Reverb-SIS artwork preserved. This is a native layout implementation, not a scale transform or mockup. Full-window captures and interaction checks remain qualification gates.
+
+## Native capture defect closure
+Native 3931c41 capture (46626174369) verified six full windows; source guard and GUI-only passed. Inspection exposed Windows narrow string mojibake in section headings and undersized fader caps because JUCE already insets its travel rectangle by the fixed thumb radius. Use ASCII section separators and a shared size-derived thumb radius; size cap and rail from actual local surface and maintain native value positions. Limit oversized major tick spans. Extend endpoint/travel regression to 42 width/height combinations. No material, control, engine or gain-law changes. Exact new HEAD requires fresh native qualification; earlier screenshots are not final evidence.

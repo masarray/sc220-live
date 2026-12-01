@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "BinaryData.h"
+#include <cmath>
 
 namespace sc220::fader
 {
@@ -23,18 +24,110 @@ inline Role getRole (const juce::Slider& slider)
         roleKey(), static_cast<int> (Role::master))));
 }
 
-// JUCE 8 drawWithin fits the union of drawable bounds, including the shadow.
-// SVG body centre (31, 64.5), painted bounds centre (33.1, 66.8), height 132.2.
-// Fit a 65.5 px painted height inside the existing 68 px travel envelope,
-// shifting right/down to put the BODY/index exactly on the native slider value.
-inline constexpr float artworkHeight = 65.5f;
-inline constexpr float artworkScale = artworkHeight / 132.2f;
-inline constexpr float opticalX = 2.1f * artworkScale;
-inline constexpr float opticalY = 2.3f * artworkScale;
-inline juce::Rectangle<float> capBounds (float centreX, float sliderPos) noexcept
+// Full fader visual geometry derived from the approved SVG track/scale:
+// track: 15-unit outer body, 12.8-unit inset, 5-stop horizontal gradient;
+// scale: bilateral long/short rounded ticks, labels on the right.
+// Fit horizontally to the native slider, not to a fixed bitmap or fixed dB grid.
+inline float railCentre (float x, float width) noexcept
 {
-    return { centreX - 20.0f + opticalX, sliderPos - artworkHeight * 0.5f + opticalY,
-             40.0f, artworkHeight };
+    return x + width * 0.37f;
+}
+
+inline float capHeight (float width, float height) noexcept
+{
+    return juce::jmin (65.5f, width * 0.88f, height * 0.31f);
+}
+
+inline juce::Rectangle<float> capBounds (float centreX, float sliderPos,
+                                         float width, float height) noexcept
+{
+    const float h = capHeight (width, height);
+    const float scale = h / 132.2f;
+    // Painted bounds include the offset shadow; anchor the body/index, not shadow.
+    const float w = 64.8f * scale;
+    return { centreX - w * 0.5f + 2.1f * scale,
+             sliderPos - h * 0.5f + 2.3f * scale, w, h };
+}
+
+inline void drawTrackAndScale (juce::Graphics& g, const juce::Slider& slider,
+                               float centreX, float x, float y, float width,
+                               float height, float alpha, juce::Font font)
+{
+    if (width <= 0.0f || height <= 4.0f) return;
+    const juce::Graphics::ScopedSaveState state (g);
+    const float s = juce::jmin (width / 144.0f, 0.55f);
+    const float outerWidth = 15.0f * s;
+    const juce::Rectangle<float> outer (centreX - outerWidth * 0.5f, y + 2.0f,
+                                        outerWidth, height - 4.0f);
+    // Same two layers and colors as the approved full-fader SVG.
+    g.setColour (juce::Colour (0xff141517).withAlpha (alpha));
+    g.fillRoundedRectangle (outer, outerWidth * 0.5f);
+    const auto inner = outer.reduced (1.1f * s, 1.1f * s);
+    juce::ColourGradient slot (juce::Colour (0xff050606), inner.getX(), inner.getY(),
+                               juce::Colour (0xff0d1115), inner.getRight(), inner.getY(), false);
+    slot.addColour (0.17, juce::Colour (0xff0d1013));
+    slot.addColour (0.55, juce::Colour (0xff1b2228));
+    slot.addColour (0.78, juce::Colour (0xff242b31));
+    slot.multiplyOpacity (alpha);
+    g.setGradientFill (slot);
+    g.fillRoundedRectangle (inner, inner.getWidth() * 0.5f);
+
+    // Match actual slider travel/skew, rather than copying the SVG's decorative
+    // numbers or guessing the inset. The native slider owns all value mapping.
+    const float top = slider.getPositionOfValue (slider.getMaximum());
+    const float bottom = slider.getPositionOfValue (slider.getMinimum());
+    if (bottom <= top) return;
+    const float majorOuter = 47.4f * s;
+    const float majorInner = 13.0f * s;
+    const float minorInner = 34.3f * s;
+    const float labelX = centreX + majorOuter + 1.5f;
+    const float labelWidth = juce::jmax (0.0f, x + width - labelX);
+    const float fontSize = width >= 55.0f ? 8.5f : 7.2f;
+    font.setHeight (fontSize);
+    g.setFont (font);
+
+    // Greedy label selection prioritizes unity and endpoints. Dense layouts
+    // retain ticks but omit overlapping labels. Fixed stack storage, no cache churn.
+    constexpr int majorDb[] { 0, 12, -60, -18, -30, -42, 6, -6 };
+    float labelPositions[8] {};
+    int labelCount = 0;
+    const auto tick = [&] (float position, bool major, bool unity)
+    {
+        const float thickness = major ? (unity ? 1.3f : 1.0f) : 0.65f;
+        const float innerEdge = major ? majorInner : minorInner;
+        const float length = majorOuter - innerEdge;
+        g.setColour (juce::Colour (unity ? 0xffedf3f6 : major ? 0xff9a9a9a : 0xff828282)
+                         .withAlpha (alpha * (major ? 0.90f : 0.78f)));
+        g.fillRoundedRectangle (centreX - majorOuter, position - thickness * 0.5f,
+                                length, thickness, thickness * 0.5f);
+        g.fillRoundedRectangle (centreX + innerEdge, position - thickness * 0.5f,
+                                length, thickness, thickness * 0.5f);
+    };
+
+    for (const int db : majorDb)
+    {
+        if (db < slider.getMinimum() || db > slider.getMaximum()) continue;
+        const float position = slider.getPositionOfValue (db);
+        tick (position, true, db == 0);
+        bool fits = labelWidth >= 9.0f;
+        for (int i = 0; i < labelCount; ++i)
+            if (std::abs (position - labelPositions[i]) < fontSize + 3.0f) fits = false;
+        if (! fits) continue;
+        labelPositions[labelCount++] = position;
+        g.setColour (juce::Colour (db == 0 ? 0xffedf3f6 : 0xff9a9a9a).withAlpha (alpha));
+        g.drawFittedText ((db > 0 ? "+" : "") + juce::String (db),
+                          juce::Rectangle<float> (labelX, position - 6.0f, labelWidth, 12.0f)
+                              .toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+    }
+    // Minor subdivisions follow the same dB mapping; avoid subpixel crowding.
+    const int step = (bottom - top >= 200.0f) ? 3 : 6;
+    for (int db = -60 + step; db < 12; db += step)
+    {
+        if (db < slider.getMinimum() || db > slider.getMaximum()) continue;
+        bool isMajor = false;
+        for (const int major : majorDb) if (db == major) isMajor = true;
+        if (! isMajor) tick (slider.getPositionOfValue (db), false, false);
+    }
 }
 
 inline const juce::Drawable* artwork (Role role)
@@ -75,7 +168,9 @@ inline void draw (juce::Graphics& g, const juce::Slider& slider,
     }
 
     // A failed asset must never remove the visible slider or its position mark.
-    const auto body = cap.translated (-opticalX, -opticalY).reduced (4.0f, 1.5f);
+    const float scale = cap.getHeight() / 132.2f;
+    const auto body = juce::Rectangle<float> (60.6f * scale, 127.6f * scale)
+        .withCentre ({ cap.getCentreX() - 2.1f * scale, cap.getCentreY() - 2.3f * scale });
     g.setColour (juce::Colours::black.withAlpha (0.32f * alpha));
     g.fillRoundedRectangle (body.translated (2.0f, 2.0f), 3.0f);
     const auto colour = role == Role::mic ? juce::Colour (0xff5d7a91)

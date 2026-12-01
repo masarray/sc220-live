@@ -315,7 +315,7 @@ foreach(_required IN ITEMS
         "sc220_mkii_device_alpha_png"
         "g.drawImageWithin (sc220Image"
         "sc220::fader::draw"
-        "sc220::fader::capBounds (centreX, sliderPos)"
+        "sc220::fader::capBounds (centreX, sliderPos, width, height)"
         "inputContent.removeFromTop (14)"
         "const int sourceSelectorY = inputArea.getY() + 214"
         "inputButtonHeight = 26"

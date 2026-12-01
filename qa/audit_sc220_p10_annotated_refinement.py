@@ -179,7 +179,7 @@ check(
     and "cap.reduced (3.0f, 2.0f)" not in SOURCE
     and "cap.reduced (0.75f, 2.0f)" in SOURCE
     and "sc220::fader::draw" in GENERATED
-    and "sc220::fader::capBounds (centreX, sliderPos)" in GENERATED
+    and "sc220::fader::capBounds (centreX, sliderPos, width, height)" in GENERATED
     and all('<filter' not in svg and 'fill="#000000" fill-opacity=".32"' in svg for svg in FADER_SVG),
 )
 check(

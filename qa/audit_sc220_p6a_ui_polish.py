@@ -21,7 +21,7 @@ for forbidden in ["MusicalNoiseClean", "expander.set", "setThresholdOffsetDb"]:
         raise AssertionError(f"P6A must remain UI-only; audio mutation found: {forbidden}")
 
 for needle, label in [
-    ("sc220::fader::capBounds (centreX, sliderPos)", "optically centred fader thumb"),
+    ("sc220::fader::capBounds (centreX, sliderPos, width, height)", "optically centred fader thumb"),
     ("kSc220PcAudioHeadphonesSvg", "supplied PC Audio SVG runtime"),
     ("pcStripArea.getY() + 37", "lower PC Audio heading"),
     ("pcStripArea.getY() + 88", "lower PC Audio status LED"),

@@ -65,18 +65,54 @@ class SC220MainComponent::SurfaceLookAndFeel final]=]
 # Render the supplied SVG as the visible fader cap while native JUCE Slider
 # behaviour continues to own hit testing, drag precision and value mapping.
 set(_fader_render [=[
+        const auto centreX = sc220::fader::railCentre (static_cast<float> (x), static_cast<float> (width));
+        sc220::fader::drawTrackAndScale (g, slider, centreX, static_cast<float> (x),
+            static_cast<float> (y), static_cast<float> (width), static_cast<float> (height),
+            alpha, interFont (9.0f));
         const auto cap = juce::Rectangle<float> (centreX - 20.0f, sliderPos - 34.0f, 40.0f, 68.0f);
         sc220::fader::draw (g, slider, cap, alpha);
 ]=])
 sc220_p5_range(_ui "SVG linear-fader thumb"
 [=[
-        const auto cap = juce::Rectangle<float> (centreX - 20.0f, sliderPos - 34.0f, 40.0f, 68.0f);
+        const float centreX = static_cast<float> (x + width) * 0.5f;
 ]=]
 [=[
     }
 
     int getSliderThumbRadius]=]
 "${_fader_render}")
+
+# Remove the old parent-painted one-sided scale. The slider now owns its
+# complete track, scale, thumb and shadow; Dual Mono uses the same renderer.
+sc220_p5_once(_ui "remove legacy fader scale painter"
+[=[void drawFaderScale (juce::Graphics& g, juce::Rectangle<int> sliderBounds)
+{
+    static constexpr std::array<int, 8> values { 12, 6, 0, -6, -18, -30, -42, -60 };
+    const auto top = static_cast<float> (sliderBounds.getY() + 18);
+    const auto height = static_cast<float> (sliderBounds.getHeight() - 36);
+    const auto centreX = static_cast<float> (sliderBounds.getCentreX());
+
+    g.setFont (interFont (9.5f));
+    for (const auto db : values)
+    {
+        const auto normal = (12.0f - static_cast<float> (db)) / 72.0f;
+        const auto y = top + normal * height;
+        const auto major = db == 0 || db == -60;
+        g.setColour ((db == 0 ? palette::ink : palette::muted)
+                         .withAlpha (major ? 0.88f : 0.66f));
+        g.drawLine (centreX + 9.0f, y, centreX + (major ? 17.0f : 14.0f), y,
+                    major ? 1.0f : 0.7f);
+        g.drawText ((db > 0 ? "+" : "") + juce::String (db),
+                    juce::roundToInt (centreX + 20.0f), juce::roundToInt (y - 7.0f),
+                    28, 14, juce::Justification::centredLeft);
+    }
+}]=] "")
+sc220_p5_once(_ui "remove legacy SC220 and PC scale calls"
+[=[    if (audioEngine.getInputChannelMode() == 2)
+        drawFaderScale (g, sc220Fader.getBounds());
+    drawFaderScale (g, pcFader.getBounds());]=] "")
+sc220_p5_once(_ui "remove legacy STREAM scale call"
+[=[    drawFaderScale (g, streamFader.getBounds());]=] "")
 
 # Explicit role identity: never infer from labels, value, or mute state.
 sc220_p5_once(_ui "channel-specific fader material roles"

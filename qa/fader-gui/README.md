@@ -9,4 +9,4 @@ cmake --build build-fader-gui --config Release --target SC220FaderGuiPreview --p
 # Optional first argument: destination PNG path.
 ```
 
-The PNG compares the previous shipped SVG (including its legacy optical offset) with the three new materials using the production renderer. Artwork decode, role mapping, and cache reuse are checked by the executable. Inspect the index centering, contrast and physical grip at normal size; full-app interaction and clipping at endpoints remain separate checks. The old asset is preserved as the before-comparison fixture only.
+The PNG compares the prior thumb-only integration with the complete SVG-derived track, bilateral scale, thumb and shadow using the production renderer. Tests use actual JUCE Slider coordinates at 46/60/68 px widths and 158/190/240 px heights; endpoint clipping, role mapping, and SVG decode are checked. Full-app interaction remains a separate check.

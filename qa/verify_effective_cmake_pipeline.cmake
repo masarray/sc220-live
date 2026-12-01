@@ -26,7 +26,7 @@ message(STATUS "PASS: SC220 canonical generated engine/UI/app sources")
 # Channel material mapping must survive the complete generated UI pipeline.
 foreach(required IN ITEMS
     "sc220::fader::draw (g, slider, cap, alpha)"
-    "sc220::fader::capBounds (centreX, sliderPos)"
+    "sc220::fader::capBounds (centreX, sliderPos, width, height)"
     "sc220::fader::setRole (sc220Fader, sc220::fader::Role::mic)"
     "sc220::fader::setRole (sc220MonoLeftFader, sc220::fader::Role::mic)"
     "sc220::fader::setRole (sc220MonoRightFader, sc220::fader::Role::mic)"
@@ -37,3 +37,15 @@ foreach(required IN ITEMS
     message(FATAL_ERROR "Fader material missing from effective UI: ${required}")
   endif()
 endforeach()
+
+# No duplicate parent-painted legacy scale or stock track may remain.
+foreach(forbidden IN ITEMS "drawFaderScale (" "track.expanded (2.0f, 1.0f)")
+  string(FIND "${UI}" "${forbidden}" found)
+  if(NOT found EQUAL -1)
+    message(FATAL_ERROR "Legacy fader rendering still active: ${forbidden}")
+  endif()
+endforeach()
+string(FIND "${UI}" "sc220::fader::drawTrackAndScale (g, slider, centreX" found)
+if(found EQUAL -1)
+  message(FATAL_ERROR "Full SVG-derived fader surface missing")
+endif()

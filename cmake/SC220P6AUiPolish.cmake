@@ -35,7 +35,7 @@ sc220_p6a_once(_ui "optically centred SVG fader thumb"
         const auto cap = juce::Rectangle<float> (centreX - 20.0f, sliderPos - 34.0f, 40.0f, 68.0f);
 ]=]
 [=[
-        const auto cap = sc220::fader::capBounds (centreX, sliderPos);
+        const auto cap = sc220::fader::capBounds (centreX, sliderPos, width, height);
 ]=])
 
 # Replace the temporary Lucide speaker cue with the exact headphones SVG supplied
@@ -142,7 +142,7 @@ sc220_p6a_once(_ui "MUTE animation repaint"
 ]=])
 
 foreach(_required IN ITEMS
-        "sc220::fader::capBounds (centreX, sliderPos)"
+        "sc220::fader::capBounds (centreX, sliderPos, width, height)"
         "kSc220PcAudioHeadphonesSvg"
         "pcStripArea.getY() + 37"
         "pcStripArea.getY() + 88"

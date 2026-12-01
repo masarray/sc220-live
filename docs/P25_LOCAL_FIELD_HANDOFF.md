@@ -19,3 +19,12 @@ Extract the entire verified ZIP into a new directory. Retain its SHA256 receipt.
 Local development use only by authorized personnel; no GitHub release, artifact upload, driver installation or source visibility change. The historical CI ZIP hash is not the hash of a new local package. Direct renderer and plugin distribution rights, source visibility policy, main integration and public release approval remain external gates. Stable installer qualification is separate. The launcher is source-equivalent to successful CI steps; it has not been executed on this workstation by the assistant.
 
 The entrypoint pins both the qualified production source and original reviewed launcher, checks the repository origin, rejects an existing destination, and verifies that ZIP and receipt exist. It does not change the current checkout or publish anything. Windows execution remains NOT RUN.
+
+## Prevent launching the old GUI
+SC220 Live is single-instance; the window X hides it to the tray. Stop any live session and select **Exit SC220 Live** from the tray before starting the new candidate. Public releases and shortcuts still target older versions. After a successful local build, use the verified launcher from this QA branch:
+
+```powershell
+& .\Start-SC220-P25-Verified.ps1 -Worktree C:\sc220-p25-field -Destination C:\sc220-p25-4b1466d-run
+```
+
+It checks the local package receipt, revalidates the archive, compares every extracted member hash, rejects running SC220 instances, and starts the exact extracted executable by absolute path. It does not kill processes, install software, change shortcuts or publish a release. A live process check is not visual/audio acceptance. Execution on Windows remains NOT RUN.

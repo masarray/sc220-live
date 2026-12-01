@@ -1,0 +1,33 @@
+name: SC220 Fader GUI-only Qualification
+on:
+  push:
+    branches: [ui/sc220-fader-channel-materials]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gui-only:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate effective generated UI
+        run: cmake -P qa/verify_effective_cmake_pipeline.cmake
+      - name: Configure isolated JUCE graphics preview
+        run: cmake -S qa/fader-gui -B build-fader-gui -G "Visual Studio 17 2022" -A x64
+      - name: Build only fader GUI preview
+        run: cmake --build build-fader-gui --config Release --target SC220FaderGuiPreview --parallel 2
+      - name: Render actual JUCE before-after PNG
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build-fader-gui/SC220FaderGuiPreview_artefacts -Recurse -Filter SC220FaderGuiPreview.exe | Select-Object -First 1
+          if (!$exe) { throw "GUI preview executable not found" }
+          & $exe.FullName "$PWD/fader-before-after.png"
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path fader-before-after.png)) { throw "GUI render failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sc220-fader-gui-before-after
+          path: fader-before-after.png
+          if-no-files-found: error

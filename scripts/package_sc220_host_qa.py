@@ -22,6 +22,7 @@ DOCS = {
     "HARDWARE-TEST.md": "docs/P24_HARDWARE_ACCEPTANCE.md",
     "analyze_sc220_trace.py": "scripts/analyze_sc220_trace.py",
     "FOSS-PROVENANCE.md": "docs/FOSS_P1_PROVENANCE.md",
+    "RELEASE-CANDIDATE.md": "docs/FOSS_RELEASE_CANDIDATE.md",
 }
 EXE = "SC220 Live.exe"
 def sha(data):
@@ -38,7 +39,7 @@ def verify(path, commit):
             raise ValueError("Not a Windows executable")
         info = json.loads(z.read("BUILD-INFO.json"))
         if info != {"source_commit": commit, "juce_commit": JUCE, "external_plugins": [],
-                    "hardware_qualified": False, "distribution_cleared": False}:
+                    "hardware_qualified": False, "owner_authorized_host_candidate": True}:
             raise ValueError("Invalid package provenance")
         for dest, source in DOCS.items():
             if z.read(dest) != (ROOT / source).read_bytes():
@@ -47,7 +48,7 @@ def verify(path, commit):
                    for n in sorted(names)]
     return {"schema": 1, "commit": commit, "juce_commit": JUCE, "zip": path.name,
             "bytes": path.stat().st_size, "sha256": sha(path.read_bytes()), "members": members,
-            "external_plugins": [], "hardware_qualified": False, "distribution_cleared": False}
+            "external_plugins": [], "hardware_qualified": False, "owner_authorized_host_candidate": True}
 
 def main():
     p = argparse.ArgumentParser()
@@ -75,7 +76,7 @@ def main():
     if commit.encode() not in data and commit.encode("utf-16-le") not in data:
         raise ValueError("Executable missing exact embedded build commit")
     info = {"source_commit": commit, "juce_commit": JUCE, "external_plugins": [],
-            "hardware_qualified": False, "distribution_cleared": False}
+            "hardware_qualified": False, "owner_authorized_host_candidate": True}
     if args.output.exists() or args.receipt.exists():
         raise ValueError("Refuse to overwrite an existing package or receipt")
     args.output.parent.mkdir(parents=True, exist_ok=True)

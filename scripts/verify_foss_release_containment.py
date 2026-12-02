@@ -46,3 +46,9 @@ for label in ("Verify official ArSonKuPik VST3 SHA-256 and stage app",
     assert "      - name: " + label + "\n        if: github.event_name == 'workflow_dispatch' && inputs.external_compatibility" in ci
 assert "SC220VstHostFixture COMMAND SC220BundledVstSmoke --fixture-only" in (root / "CMakeLists.txt").read_text(encoding="utf-8")
 print("PASS: scoped AGPL license, opt-in external binary compatibility and fixture-only CTest contract")
+
+assert "2026-12-02" in (root / "COPYRIGHT.md").read_text(encoding="utf-8")
+assert "python qa/audit_sc220_public_tree.py --history" in ci
+assert ci.index("Verify host-only engineering ZIP and receipt") < ci.index("Archive exact corresponding source") < ci.index("Inject offline GUI capture") < ci.index("Validate six native full-window captures") < ci.index("Upload qualified FOSS host candidate and corresponding source")
+assert "if: success() && (github.event_name != 'workflow_dispatch' || !inputs.external_compatibility)" in ci
+print("PASS: owner-authorized host candidate source archive and post-GUI artifact gate")

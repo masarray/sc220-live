@@ -9,6 +9,8 @@ on:
       - 'assets/**'
       - 'scripts/verify_sc220_preview.py'
       - 'scripts/package_sc220_host_qa.py'
+      - 'scripts/package_sc220_corresponding_source.py'
+      - 'docs/FOSS_RELEASE_CANDIDATE.md'
       - 'LICENSES/**'
       - 'LICENSE'
       - 'COPYRIGHT.md'
@@ -43,10 +45,11 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+          fetch-depth: 0
       - name: Source safety and effective generated engine
         shell: pwsh
         run: |
-          python qa/audit_sc220_public_tree.py
+          python qa/audit_sc220_public_tree.py --history
           if ($LASTEXITCODE -ne 0) { throw "Public tree audit failed" }
           python qa/audit_sc220_asio_vst3.py
           if ($LASTEXITCODE -ne 0) { throw "Public realtime source audit failed" }
@@ -75,13 +78,12 @@ jobs:
         run: |
           python scripts/package_sc220_host_qa.py --build build --commit "${{ github.sha }}" --output "SC220-Live-host-QA.zip" --receipt "SC220-host-receipt.json"
           if ($LASTEXITCODE -ne 0) { throw 'Host-only package gate failed' }
-      - name: Upload host QA receipt only
+      - name: Archive exact corresponding source
         if: github.event_name != 'workflow_dispatch' || !inputs.external_compatibility
-        uses: actions/upload-artifact@v4
-        with:
-          name: SC220-host-QA-receipt
-          path: SC220-host-receipt.json
-          if-no-files-found: error
+        shell: pwsh
+        run: |
+          python scripts/package_sc220_corresponding_source.py --commit "${{ github.sha }}" --juce build/_deps/juce-src --output .
+          if ($LASTEXITCODE -ne 0) { throw 'Corresponding source gate failed' }
       - name: Verify official ArSonKuPik VST3 SHA-256 and stage app
         if: github.event_name == 'workflow_dispatch' && inputs.external_compatibility
         shell: pwsh
@@ -201,10 +203,26 @@ jobs:
           if ($pngs.Count -ne 6) { throw 'Expected six native screenshots' }
           $rows = @($pngs | Sort-Object Name | ForEach-Object { [ordered]@{ name=$_.Name; bytes=$_.Length; sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() } })
           [ordered]@{ commit="${{ github.sha }}"; capture_count=6; offline=$true; hardware_qualified=$false; images=$rows } | ConvertTo-Json -Depth 5 | Set-Content SC220-gui-receipt.json
-      - name: Upload GUI receipt only
+      - name: Upload native GUI evidence
         if: github.event_name != 'workflow_dispatch' || !inputs.external_compatibility
         uses: actions/upload-artifact@v4
         with:
           name: SC220-native-GUI-QA-receipt
-          path: SC220-gui-receipt.json
+          path: |
+            SC220-gui-receipt.json
+            gui-qa/*.png
           if-no-files-found: error
+      - name: Upload qualified FOSS host candidate and corresponding source
+        if: success() && (github.event_name != 'workflow_dispatch' || !inputs.external_compatibility)
+        uses: actions/upload-artifact@v4
+        with:
+          name: SC220-Live-v0.1.3-FOSS-RC-${{ github.sha }}
+          path: |
+            SC220-Live-host-QA.zip
+            SC220-host-receipt.json
+            SC220-source.zip
+            JUCE-source.zip
+            SOURCE-INFO.json
+            SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

@@ -1,4 +1,4 @@
-# SC220 Live — public source transition
+# SC220 Live — AGPL-3.0-only
 
 Native Windows ASIO/WASAPI audio mixer for microphone, PC music, broadcast and monitor. This transition candidate preserves the P25 industrial console, six VST3 insert slots, routing, meters and safety processing.
 
@@ -20,12 +20,14 @@ External VST3s retain their own terms. The existing Smart Enhancer facade expect
 
 ## License transition and security
 
-See [FOSS transition](docs/FOSS_TRANSITION.md) and [third-party notices](THIRD_PARTY_NOTICES.md). The root LICENSE now contains AGPL-3.0-only, with the owner's grant scoped to rights they control; see [copyright and license scope](COPYRIGHT.md). Recording Tech and inherited artwork rights remain unverified. This is not yet a fully cleared FOSS distribution.
+See [FOSS transition](docs/FOSS_TRANSITION.md) and [third-party notices](THIRD_PARTY_NOTICES.md). The owner authorized AGPL-3.0-only for all project-owned SC220 code and assets on 2026-12-02. See [copyright and license scope](COPYRIGHT.md). Independent third-party rights and trademark terms are preserved.
 
-Existing public releases are historical and do not contain this GUI. Default CI builds and tests the host with an in-tree VST3 fixture, without downloading external plugins. Explicit manual compatibility CI can test legacy external binaries and retains receipts only, not a distributable release. Do not commit credentials, signing keys, logs with personal data, or build packages.
+Existing public releases are historical and do not contain this GUI. Default CI builds and tests the host with an in-tree VST3 fixture, without downloading external plugins. Explicit manual compatibility CI can test legacy external binaries and retains receipts only. The default host-only candidate includes matching source archives, notices and checksums after CI qualification. Do not commit credentials, signing keys, logs with personal data, or build packages.
 
-Historical packaging, installer, release approval and publication commands are intentionally disabled on this branch. The current CI recipe is the qualification authority; Run the current local host QA with `powershell -NoProfile -File scripts/run-sc220-local-qa.ps1`; this mirrors CI source gates and CTest without bundling external VST3s. Build the host locally with the CMake commands above. Do not distribute binaries until rights and corresponding-source obligations are resolved.
+Historical packaging, installer, release approval and publication commands are intentionally disabled on this branch. The current CI recipe is the qualification authority; Run the current local host QA with `powershell -NoProfile -File scripts/run-sc220-local-qa.ps1`; this mirrors CI source gates and CTest without bundling external VST3s. Build the host locally with the CMake commands above. Distribute only the qualified host-only candidate together with its exact corresponding source and notices; no proprietary plugin/driver bundles.
 
-## Local host-only field package (owner QA, not public distribution)
+## Local host-only field package
 
-Run `powershell -NoProfile -File scripts/build-sc220-host-field.ps1` on Windows from a clean candidate checkout. It builds and runs CTest, then produces a SHA-bound ZIP and receipt in dist/ without external plugins. Default CI validates the same package and retains receipt only until rights are cleared. Do not distribute. See docs/FOSS_P1_PROVENANCE.md.
+Run `powershell -NoProfile -File scripts/build-sc220-host-field.ps1` on Windows from a clean candidate checkout. It builds and runs CTest, then produces a SHA-bound ZIP and receipt in dist/ without external plugins. Default CI validates the same package and corresponding source, and uploads the host-only release candidate after automated qualification; physical validation is separate. See docs/FOSS_P1_PROVENANCE.md.
+
+See [release candidate delivery](docs/FOSS_RELEASE_CANDIDATE.md) for the exact release scope and verification steps.

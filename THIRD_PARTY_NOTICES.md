@@ -1,6 +1,6 @@
 # Third-party notices
 
-This is a public-source transition candidate, not a fully cleared combined FOSS distribution. All third-party ownership, licenses and notices remain in effect. See docs/FOSS_TRANSITION.md. Historical proprietary terms are not a new release policy.
+SC220 Live project-owned code and assets are AGPL-3.0-only by owner authorization. All third-party ownership, licenses and notices remain in effect. See docs/FOSS_TRANSITION.md. Historical proprietary terms are not a new release policy.
 
 ## JUCE 8.0.14
 
@@ -9,7 +9,7 @@ JUCE 8.0.14 is dual-licensed; the intended FOSS path uses its AGPLv3 terms. Exac
 ## Plus Jakarta Sans
 
 Plus Jakarta Sans Regular and SemiBold are embedded in the user interface under
-the SIL Open Font License 1.1. The complete text is retained at assets/fonts/OFL.txt; exact font binary provenance remains to be confirmed.
+the SIL Open Font License 1.1. The complete text is retained at assets/fonts/OFL.txt; the two embedded binaries identify version 2.071 and OFL 1.1 in their internal name tables; see docs/FOSS_RELEASE_CANDIDATE.md.
 
 ## Lucide Icons
 
@@ -22,8 +22,7 @@ The obsolete embedded ASK-P source snapshot and private gitlink are removed from
 
 ## VB-Audio VB-CABLE standard
 
-The Windows installer may include the standard VB-Audio VB-CABLE driver as an
-optional component. VB-CABLE is developed, owned, and distributed by VB-Audio
+The FOSS host-only portable does not include VB-CABLE. Historical Windows installers may include the standard VB-Audio VB-CABLE driver as an optional component. VB-CABLE is developed, owned, and distributed by VB-Audio
 Software under its donationware model. The installer bundle uses the official
 `VBCABLE_Driver_Pack45.zip`, verifies a reviewed SHA-256 and the Windows
 Authenticode/catalogue signatures, and embeds `VBCABLE_Setup_x64.exe` unchanged.
@@ -67,4 +66,4 @@ explicitly labelled engineering preview and hardware testing only.
 
 ## Inter
 
-Inter is licensed under SIL OFL 1.1; see `assets/fonts/INTER_LICENSE.txt`.
+Inter is licensed under SIL OFL 1.1; see `assets/fonts/INTER_LICENSE.txt`. All three embedded fonts identify version 4.001 (git-9221beed3) and OFL 1.1 in their name tables.

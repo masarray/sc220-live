@@ -1,11 +1,11 @@
-# SC220 Live — copyright and license scope
+# SC220 Live — copyright and license
 
-Copyright (C) 2026 Tutorial Mas Ari / MasArray and Recording Tech (historical project notice, retained without alteration of ownership).
+Copyright (C) 2026 Tutorial Mas Ari / MasArray and Recording Tech (historical attribution retained).
 
-Following the repository owner's direction to transition SC220 Live to free and open-source software, the project adopts AGPL-3.0-only for contributions over which the authorizing owner has the necessary licensing rights. The full license text is in LICENSE. Existing third-party grants and notices remain in force.
+On 2026-12-02 the project owner explicitly authorized the AGPLv3 transition of SC220 Live and requested completion for a new release, with development of the separate ASK-P VST deferred. All project-owned SC220 Live source code and assets, including inherited project-owned UI code and artwork, are licensed under GNU Affero General Public License version 3 only (SPDX: AGPL-3.0-only); see LICENSE. Preserve all copyright notices.
 
-This is a staged transition on PR #19, not a declaration that the repository owner controls all copyrights. Recording Tech's independent or joint rights (if any), ASK-P-derived artwork/UI code and branding rights have not been independently cleared. No permission is asserted for material outside the authorizing owner's rights. The combined distribution is not cleared until these rights are documented or the affected material is replaced. Do not treat the root license alone as evidence of such clearance.
+This records the owner's authorization, not an independent chain-of-title determination. No grant is asserted over third-party copyrights, trademarks or independent rights outside the owner's authority. Third-party material retains its applicable licenses and attribution; see THIRD_PARTY_NOTICES.md. In particular, the Recording Tech attribution is retained; the AGPL grant does not confer independent trademark or endorsement rights. If an independent rights claim is identified, resolve it before distributing the affected material.
 
-External ArSonKuPik VST3 v0.5.26 remains under its own proprietary terms; it is neither a source dependency nor included in a FOSS distribution. Its private source repository and historic product releases are unchanged. The separately licensed MIT browser extension is not the native VST3 source.
+External ArSonKuPik native VST3 remains a separately licensed product and is not included in the SC220 FOSS host distribution. The private ASK-P VST repository and public proprietary distribution repository are not changed by this authorization. The MIT browser extension is a distinct project.
 
-Preserve all attribution. The historical proprietary notice is archived at docs/HISTORICAL_PROPRIETARY_LICENSE.txt for provenance, not as an additional restriction on material validly granted under AGPL. See THIRD_PARTY_NOTICES.md and docs/FOSS_P0_RIGHTS_SECURITY.md.
+The historical proprietary notice is archived at docs/HISTORICAL_PROPRIETARY_LICENSE.txt for provenance only; it does not add restrictions to material validly granted under AGPL.

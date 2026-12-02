@@ -13,6 +13,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Retired direct private build; public entrypoint is build-sc220-one-click.ps1.
+& (Join-Path $PSScriptRoot 'check-sc220-release-contract.ps1')
 Set-StrictMode -Version 2.0
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path

@@ -1,0 +1,68 @@
+name: Publish verified v0.1.3 native documentation screenshots
+on:
+  push:
+    branches: [docs/v013-native-release-screenshots]
+    paths: ['.github/workflows/publish-release-screenshots.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: masarray/sc220-live
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify exact release source and successful GUI capture
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "e6a864c0287239e6149f90f31b2f074776762c63"
+          gh api repos/$GH_REPO/actions/runs/46822944536 | jq -e '.head_sha == "e6a864c0287239e6149f90f31b2f074776762c63" and .head_branch == "main" and .conclusion == "success"'
+          gh api repos/$GH_REPO/actions/artifacts/15577397433 | jq -e '.workflow_run.head_sha == "e6a864c0287239e6149f90f31b2f074776762c63" and .name == "SC220-native-GUI-QA-receipt" and .expired == false and .digest == "sha256:96a40cbcf43e121d96f234859c394e3d078421efeb6c43fa1018eea868a73d64"'
+          gh api repos/$GH_REPO/actions/artifacts/15577397433/zip > /tmp/native-gui.zip
+          echo '96a40cbcf43e121d96f234859c394e3d078421efeb6c43fa1018eea868a73d64  /tmp/native-gui.zip' | sha256sum -c -
+          python3 -m pip install --disable-pip-version-check Pillow==11.3.0
+          python3 - <<'PY'
+          from PIL import Image
+          import hashlib, io, json, pathlib, zipfile
+          out=pathlib.Path('docs/screenshots')
+          out.mkdir(exist_ok=True)
+          with zipfile.ZipFile('/tmp/native-gui.zip') as z:
+              receipt=json.loads(z.read('SC220-gui-receipt.json').decode('utf-8-sig'))
+              assert receipt['commit']=='e6a864c0287239e6149f90f31b2f074776762c63' and receipt['offline'] and receipt['capture_count']==6
+              for row in receipt['images']:
+                  data=z.read('gui-qa/'+row['name'])
+                  assert len(data)==row['bytes'] and hashlib.sha256(data).hexdigest()==row['sha256']
+              selected=[]
+              for mode in ('stereo','dual-mono'):
+                  name=mode+'-1600x900.png'
+                  data=z.read('gui-qa/'+name)
+                  image=Image.open(io.BytesIO(data)).convert('RGB')
+                  assert image.size==(1600,900)
+                  target=out/('sc220-v0.1.3-'+mode+'.webp')
+                  image.save(target,'WEBP',lossless=True,method=6)
+                  assert Image.open(target).convert('RGB').tobytes()==image.tobytes()
+                  selected.append({'mode':mode,'source_name':name,'png_sha256':hashlib.sha256(data).hexdigest(),'webp_sha256':hashlib.sha256(target.read_bytes()).hexdigest(),'width':1600,'height':900,'file':target.name})
+              (out/'sc220-v0.1.3-provenance.json').write_text(json.dumps({'source_commit':receipt['commit'],'run_id':46822944536,'artifact_id':15577397433,'offline':True,'images':selected},indent=2)+'\n')
+          print('PASS: six original PNG hashes and two pixel-identical lossless WebP conversions')
+          PY
+      - name: Publish documentation-only change to main
+        run: |
+          set -euo pipefail
+          git diff --check
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add README.md docs/screenshots
+          git commit -m 'docs: publish native v0.1.3 stereo and dual-mono captures'
+          # Create a docs-only commit against the exact canonical release HEAD.
+          tree=$(git rev-parse HEAD^{tree})
+          git checkout --detach "e6a864c0287239e6149f90f31b2f074776762c63"
+          git checkout "$tree" -- README.md docs/screenshots
+          git commit -m 'docs: synchronize v0.1.3 release README and native captures'
+          git diff --name-only "e6a864c0287239e6149f90f31b2f074776762c63" HEAD | grep -vE '^(README.md|docs/screenshots/)' && exit 1 || true
+          git push origin HEAD:main
+          echo "Screenshot documentation commit: $(git rev-parse HEAD)"

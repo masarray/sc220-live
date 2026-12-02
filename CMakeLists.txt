@@ -55,6 +55,7 @@ target_link_libraries(SC220BundledVstSmoke PRIVATE
     juce::juce_audio_utils juce::juce_audio_processors juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 target_compile_definitions(SC220BundledVstSmoke PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1)
+add_test(NAME SC220VstHostFixture COMMAND SC220BundledVstSmoke --fixture-only)
 
 # P15 hardware-test acceptance: exercise the actual dual-policy WASAPI class
 # without requiring SC220 hardware or a VB-CABLE driver on the CI runner.

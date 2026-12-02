@@ -1,0 +1,18 @@
+SC220 LIVE PROPRIETARY SOFTWARE LICENCE NOTICE
+
+Copyright (C) 2026 Tutorial Mas Ari / MasArray and Recording Tech.
+All rights reserved.
+
+SC220 Live is proprietary software. Its source code, DSP integration,
+interface implementation, build system, licensing implementation, presets,
+artwork, and other non-third-party materials are confidential and are not
+licensed for public copying, redistribution, modification, sublicensing,
+reverse engineering, or creation of derivative software.
+
+Possession of source code or repository access does not transfer ownership or
+grant redistribution rights. Access is limited to people explicitly authorised
+by Tutorial Mas Ari / MasArray and Recording Tech.
+
+Compiled application use is governed by EULA.txt and PURCHASE_TERMS.txt.
+Third-party components remain governed by their respective licence terms as
+identified in THIRD_PARTY_NOTICES.md.

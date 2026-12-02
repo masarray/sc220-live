@@ -1,2 +1,2 @@
 SC220 LIVE PUBLIC SOURCE TRANSITION
-No trial, purchase or activation is required by this host. This candidate is not a released product. Copyright and applicable component licenses are recorded in LICENSE and THIRD_PARTY_NOTICES.md. Proposed open-source license and remaining rights clearance: docs/FOSS_TRANSITION.md. No third-party license is superseded.
+No trial, purchase or activation is required by this host. This candidate is not a released product. Copyright and applicable component licenses are recorded in LICENSE and THIRD_PARTY_NOTICES.md. AGPL-3.0-only grant scope and remaining rights clearance: COPYRIGHT.md and docs/FOSS_TRANSITION.md. No third-party license is superseded.

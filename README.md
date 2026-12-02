@@ -20,8 +20,8 @@ External VST3s retain their own terms. The existing Smart Enhancer facade expect
 
 ## License transition and security
 
-See [FOSS transition](docs/FOSS_TRANSITION.md) and [third-party notices](THIRD_PARTY_NOTICES.md). The proposed AGPL-3.0-only license is not a grant of rights owned by other parties. The root historical LICENSE remains unchanged until the copyright and component clearance is recorded. Do not mistake this branch for a fully licensed FOSS distribution yet.
+See [FOSS transition](docs/FOSS_TRANSITION.md) and [third-party notices](THIRD_PARTY_NOTICES.md). The root LICENSE now contains AGPL-3.0-only, with the owner's grant scoped to rights they control; see [copyright and license scope](COPYRIGHT.md). Recording Tech and inherited artwork rights remain unverified. This is not yet a fully cleared FOSS distribution.
 
-Existing public releases are historical and do not contain this GUI. CI on this branch produces qualification receipts only, not a distributable release. Do not commit credentials, signing keys, logs with personal data, or build packages.
+Existing public releases are historical and do not contain this GUI. Default CI builds and tests the host with an in-tree VST3 fixture, without downloading external plugins. Explicit manual compatibility CI can test legacy external binaries and retains receipts only, not a distributable release. Do not commit credentials, signing keys, logs with personal data, or build packages.
 
 Historical packaging, installer, release approval and publication commands are intentionally disabled on this branch. The current CI recipe is the qualification authority; Run the current local host QA with `powershell -NoProfile -File scripts/run-sc220-local-qa.ps1`; this mirrors CI source gates and CTest without bundling external VST3s. Build the host locally with the CMake commands above. Do not distribute binaries until rights and corresponding-source obligations are resolved.

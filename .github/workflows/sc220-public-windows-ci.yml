@@ -15,6 +15,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      external_compatibility:
+        description: 'Explicit legacy external VST3 compatibility test (receipt only)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,6 +65,7 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure
           if ($LASTEXITCODE -ne 0) { throw "Windows QA failed" }
       - name: Verify official ArSonKuPik VST3 SHA-256 and stage app
+        if: github.event_name == 'workflow_dispatch' && inputs.external_compatibility
         shell: pwsh
         run: |
           $ErrorActionPreference="Stop"
@@ -91,6 +97,7 @@ jobs:
             Add-Content "sc220-staged/BUILD-INFO.txt"
           Compress-Archive -Path "sc220-staged/*" -DestinationPath "SC220-Live-Windows-x64-VST3-bundled-preview.zip" -CompressionLevel Optimal -Force
       - name: Verify official ArSonVerb VST3 and bundle FX2
+        if: github.event_name == 'workflow_dispatch' && inputs.external_compatibility
         shell: pwsh
         run: |
           $ErrorActionPreference="Stop"
@@ -117,6 +124,7 @@ jobs:
           # SC220+ArSonKuPik+ArSonVerb ZIP, not a partial plugin set.
           Compress-Archive -Path "sc220-staged/*" -DestinationPath "SC220-Live-Windows-x64-VST3-bundled-preview.zip" -CompressionLevel Optimal -Force
       - name: Retrieve SHA256-pinned ArSonEQ and ArSonComp from sibling releases
+        if: github.event_name == 'workflow_dispatch' && inputs.external_compatibility
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -138,6 +146,7 @@ jobs:
             Add-Content "sc220-staged/BUILD-INFO.txt"
           Compress-Archive -Path "sc220-staged/*" -DestinationPath "SC220-Live-Windows-x64-VST3-bundled-preview.zip" -CompressionLevel Optimal -Force
       - name: Verify final preview package and immutable receipt
+        if: github.event_name == 'workflow_dispatch' && inputs.external_compatibility
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -148,6 +157,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'P24 final ZIP integrity gate failed' }
       # Third-party binary distribution rights remain separate from source audit.
       - name: Upload qualification receipt only
+        if: github.event_name == 'workflow_dispatch' && inputs.external_compatibility
         uses: actions/upload-artifact@v4
         with:
           name: SC220-Windows-package-receipt

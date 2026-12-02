@@ -1,6 +1,6 @@
 # Third-party notices
 
-This is a public-source transition candidate, not a completed FOSS license grant. All third-party ownership, licenses and notices remain in effect. See docs/FOSS_TRANSITION.md. Historical proprietary terms are not a new release policy.
+This is a public-source transition candidate, not a fully cleared combined FOSS distribution. All third-party ownership, licenses and notices remain in effect. See docs/FOSS_TRANSITION.md. Historical proprietary terms are not a new release policy.
 
 ## JUCE 8.0.14
 
@@ -19,7 +19,7 @@ complete text is stored at `assets/icons/LUCIDE_LICENSE.txt`.
 
 ## External ArSonKuPik VST3 v0.5.26 (proprietary dependency)
 
-The obsolete embedded ASK-P source snapshot and private gitlink are removed from this candidate. Smart Enhancer uses an independently installed ArSonKuPik VST3, which is described as proprietary by its upstream repository. Do not include it in a FOSS binary distribution unless the applicable rights and source obligations are resolved. Existing CI exercises the pinned plugin for compatibility only.
+The obsolete embedded ASK-P source snapshot and private gitlink are removed from this candidate. Smart Enhancer uses an independently installed ArSonKuPik VST3, which is described as proprietary by its upstream repository. Do not include it in a FOSS binary distribution unless the applicable rights and source obligations are resolved. Default host CI does not fetch this binary. A separately opted-in manual compatibility run can exercise it without distributing it. The MIT ArSonKuPik browser extension is a different product.
 
 ## VB-Audio VB-CABLE standard
 

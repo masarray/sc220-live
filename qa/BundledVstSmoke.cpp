@@ -188,6 +188,23 @@ int main (int argc, char** argv)
     std::cout << "PASS: production rack nonzero/dynamic latency, bounded invalid-latency dry recovery and warm bypass\n";
     if (! sessionCodecAudit()) { std::cerr << "Session codec regression failed\\n"; return 15; }
     std::cout << "PASS: six-slot session schema, pending factory identity, explicit empty, binary state and invalid record rejection\\n";
+    if (argc == 2 && juce::String (argv[1]) == "--fixture-only")
+    {
+        askp::live::InputVst3Rack empty;
+        juce::AudioBuffer<float> audio (2, 64);
+        juce::MidiBuffer midi;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < audio.getNumSamples(); ++i)
+                audio.setSample (ch, i, 0.001f * static_cast<float> (i + ch));
+        empty.process (audio, midi);
+        if (empty.getLatencySamples() != 0) return 19;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < audio.getNumSamples(); ++i)
+                if (audio.getSample (ch, i) != 0.001f * static_cast<float> (i + ch))
+                    return 20;
+        std::cout << "PASS: absent external plugin preserves dry signal and zero latency\n";
+        return 0;
+    }
     if (argc == 3 && juce::String (argv[1]) == "--generic")
     {
         const auto plugin = juce::File (juce::String::fromUTF8 (argv[2]));

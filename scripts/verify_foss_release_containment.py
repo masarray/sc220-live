@@ -35,3 +35,14 @@ for target in ("SC220Live", "SC220LoudnessAudit", "SC220ProgrammeAnalyzerAudit",
     assert target in local and target in ci, target
 assert "sync-askp" not in local and "audit_sc220_public_tree.py" in local
 print("PASS: legacy release containment and public local QA source contract")
+
+assert (root / "LICENSE").read_bytes() == (root / "LICENSES/AGPL-3.0-only.txt").read_bytes()
+assert "Recording Tech" in (root / "COPYRIGHT.md").read_text(encoding="utf-8")
+assert "external_compatibility:" in ci
+for label in ("Verify official ArSonKuPik VST3 SHA-256 and stage app",
+              "Verify official ArSonVerb VST3 and bundle FX2",
+              "Retrieve SHA256-pinned ArSonEQ and ArSonComp from sibling releases",
+              "Verify final preview package and immutable receipt", "Upload qualification receipt only"):
+    assert "      - name: " + label + "\n        if: github.event_name == 'workflow_dispatch' && inputs.external_compatibility" in ci
+assert "SC220VstHostFixture COMMAND SC220BundledVstSmoke --fixture-only" in (root / "CMakeLists.txt").read_text(encoding="utf-8")
+print("PASS: scoped AGPL license, opt-in external binary compatibility and fixture-only CTest contract")

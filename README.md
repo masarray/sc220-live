@@ -23,3 +23,5 @@ External VST3s retain their own terms. The existing Smart Enhancer facade expect
 See [FOSS transition](docs/FOSS_TRANSITION.md) and [third-party notices](THIRD_PARTY_NOTICES.md). The proposed AGPL-3.0-only license is not a grant of rights owned by other parties. The root historical LICENSE remains unchanged until the copyright and component clearance is recorded. Do not mistake this branch for a fully licensed FOSS distribution yet.
 
 Existing public releases are historical and do not contain this GUI. CI on this branch produces qualification receipts only, not a distributable release. Do not commit credentials, signing keys, logs with personal data, or build packages.
+
+Historical packaging, installer, release approval and publication commands are intentionally disabled on this branch. The current CI recipe is the qualification authority; legacy local release QA is not applicable to this transition. Build the host locally with the CMake commands above. Do not distribute binaries until rights and corresponding-source obligations are resolved.

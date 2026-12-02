@@ -14,6 +14,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Fail closed before any network, build, credential or distribution side effects.
+& (Join-Path $PSScriptRoot 'check-sc220-release-contract.ps1')
 Set-StrictMode -Version 2.0
 
 $officialVBCableUrl = 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip'

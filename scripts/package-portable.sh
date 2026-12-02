@@ -3,6 +3,9 @@
 # The release assets contain no source, private submodules or debug symbols.
 set -euo pipefail
 
+echo 'Historical binary-only packaging retired; FOSS distribution clearance is pending.' >&2
+exit 1
+
 if (( $# != 3 )); then
   echo "Usage: $0 <linux|macos> <version> <cmake-build-directory>" >&2
   exit 2

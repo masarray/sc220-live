@@ -8,6 +8,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Fail closed before any network, build, credential or distribution side effects.
+& (Join-Path $PSScriptRoot 'check-sc220-release-contract.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 & (Join-Path $PSScriptRoot 'sync-askp-v0523.ps1') -RepositoryRoot $root

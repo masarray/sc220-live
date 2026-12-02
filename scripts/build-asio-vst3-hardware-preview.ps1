@@ -6,6 +6,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Fail closed before any network, build, credential or distribution side effects.
+& (Join-Path $PSScriptRoot 'check-sc220-release-contract.ps1')
 Set-StrictMode -Version Latest
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path

@@ -16,7 +16,7 @@ Actual TTF name records (copyright, version and license fields) verified against
 
 ## Download and source
 The Windows CI uploads one host-only candidate artifact only after source/history audits, Release build, all CTest, host ZIP verification, source archive verification and native GUI capture pass.
-The artifact contains SC220-Live-host-QA.zip (unmodified binary), SC220-host-receipt.json, SC220-source.zip (exact SC220 tracked tree), JUCE-source.zip (exact JUCE 8.0.14 tree), SOURCE-INFO.json and SHA256SUMS.txt. The two source archives retain all tracked sources, build scripts and applicable notices. They exclude Git history, local configuration and untracked files.
+The artifact contains SC220-Live-host-QA.zip (unmodified binary), SC220-host-receipt.json, SC220-source.zip (exact SC220 tracked tree), JUCE-source.zip (exact JUCE 8.0.14 tree), SOURCE-INFO.json and SHA256SUMS.txt. The two source archives retain all tracked sources, build scripts and applicable notices using byte-exact Git blobs (no checkout EOL/export conversion). They exclude Git history, local configuration and untracked files.
 To rebuild, extract both source archives into separate directories, then from the SC220 tree:
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DJUCE_SOURCE_DIR=C:/path/to/extracted/JUCE" "-DSC220_BUILD_COMMIT=<exact SC220 SHA from SOURCE-INFO.json>"

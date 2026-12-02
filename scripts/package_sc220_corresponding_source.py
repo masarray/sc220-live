@@ -19,16 +19,39 @@ def archive(where, revision, dest):
     if git(where, "status", "--porcelain", "--untracked-files=no").strip():
         raise ValueError("Tracked checkout is dirty: " + str(where))
     expected = {}
+    modes = {}
     for row in git(where, "ls-tree", "-r", "-z", revision).split(b"\0"):
         if not row:
             continue
         meta, name = row.split(b"\t", 1)
         mode, kind, oid = meta.split()
-        if kind != b"blob" or mode == b"120000":
+        if kind != b"blob" or mode not in (b"100644", b"100755"):
             raise ValueError("Unsupported gitlink/symlink in source tree")
-        expected[name.decode("utf-8")] = oid.decode()
-    subprocess.run(["git", "-C", str(where), "archive", "--format=zip",
-                    "--output=" + str(dest.resolve()), revision], check=True)
+        name = name.decode("utf-8")
+        expected[name] = oid.decode()
+        modes[name] = int(mode, 8)
+    # git archive can apply EOL/export attributes. Read exact raw Git blobs
+    # instead, preserve executable modes, and verify every archived byte.
+    with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED) as z:
+        with subprocess.Popen(["git", "-C", str(where), "cat-file", "--batch"],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+            for name, oid in sorted(expected.items()):
+                proc.stdin.write(oid.encode() + b"\n")
+                proc.stdin.flush()
+                header = proc.stdout.readline().split()
+                if len(header) != 3 or header[0] != oid.encode() or header[1] != b"blob":
+                    raise ValueError("Unexpected Git object header")
+                size = int(header[2])
+                data = proc.stdout.read(size)
+                if len(data) != size or proc.stdout.read(1) != b"\n":
+                    raise ValueError("Truncated Git object")
+                info = zipfile.ZipInfo(name)
+                info.create_system = 3
+                info.external_attr = modes[name] << 16
+                z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+            proc.stdin.close()
+            if proc.wait() != 0:
+                raise ValueError("Git object reader failed")
     with zipfile.ZipFile(dest) as z:
         names = [n for n in z.namelist() if not n.endswith("/")]
         if len(names) != len(expected) or set(names) != set(expected) or z.testzip() is not None:

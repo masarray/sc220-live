@@ -1,0 +1,92 @@
+name: SC220 publish exact v0.1.3 FOSS RC1
+on:
+  push:
+    branches: [release/sc220-v0.1.3-foss-rc1]
+    paths: ['.github/workflows/publish-foss-rc1.yml']
+permissions:
+  contents: read
+concurrency:
+  group: sc220-foss-rc1-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'masarray/sc220-live'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: masarray/sc220-live
+      COMMIT: e6a864c0287239e6149f90f31b2f074776762c63
+      RUN_ID: '46819830516'
+      ARTIFACT_ID: '15574539898'
+      TAG: v0.1.3-foss-rc.1
+    steps:
+      - name: Verify canonical HEAD and successful immutable qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$COMMIT"
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$COMMIT" '.head_sha == $sha and .event == "push" and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID" | jq -e --arg name "SC220-Live-v0.1.3-FOSS-RC-$COMMIT" --arg sha "$COMMIT" '.name == $name and .expired == false and .workflow_run.head_sha == $sha and .digest == "sha256:e0caddf912a8807d0fc7252fddd4e6d3ae92611a95b624cb44e3cb350d43fcc0"'
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then echo 'Refuse to overwrite existing release'; exit 1; fi
+      - name: Download exact CI artifact and verify every release asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir delivery
+          gh run download "$RUN_ID" --repo "$GH_REPO" --name "SC220-Live-v0.1.3-FOSS-RC-$COMMIT" --dir delivery
+          cd delivery
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, zipfile
+          files = {"SC220-Live-host-QA.zip", "SC220-host-receipt.json", "SC220-source.zip", "JUCE-source.zip", "SOURCE-INFO.json", "SHA256SUMS.txt"}
+          assert {p.name for p in pathlib.Path('.').iterdir()} == files
+          expected = {}
+          for line in pathlib.Path("SHA256SUMS.txt").read_text().splitlines():
+              sha, name = line.split("  ", 1)
+              assert re.fullmatch(r"[a-f0-9]{64}", sha) and name not in expected
+              expected[name] = sha
+          assert set(expected) == files - {"SHA256SUMS.txt"}
+          for name, sha in expected.items():
+              assert hashlib.sha256(pathlib.Path(name).read_bytes()).hexdigest() == sha, name
+          commit = os.environ["COMMIT"]
+          juce = "2cdfca8feb300fb424002ba2c2751569e5bacb64"
+          receipt = json.loads(pathlib.Path("SC220-host-receipt.json").read_text())
+          source = json.loads(pathlib.Path("SOURCE-INFO.json").read_text())
+          assert receipt["commit"] == commit and receipt["juce_commit"] == juce and receipt["external_plugins"] == []
+          assert receipt["hardware_qualified"] is False
+          assert expected["SC220-Live-host-QA.zip"] == receipt["sha256"] == "e3da989667e3c4be9411555aa8c525308ec4c949d2b49f51f3064493ef4d9216"
+          assert source["SC220"]["commit"] == commit and source["JUCE"]["commit"] == juce
+          assert source["SC220"]["files"] == 413 and source["JUCE"]["files"] == 4424
+          assert source["SC220"]["sha256"] == expected["SC220-source.zip"] and source["JUCE"]["sha256"] == expected["JUCE-source.zip"]
+          with zipfile.ZipFile("SC220-Live-host-QA.zip") as z:
+              assert z.testzip() is None and not any(n.lower().endswith((".vst3", ".msi")) or n.lower().startswith("plugins/") for n in z.namelist())
+              assert z.read("SC220 Live.exe")[:2] == b"MZ"
+          print("PASS: exact approved host and both corresponding source archives")
+          PY
+      - name: Publish public prerelease with complete corresponding source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'NOTES'
+          # SC220 Live v0.1.3 — first AGPL FOSS release candidate
+          
+          Public Windows x64 portable host, P25 industrial console, ASIO/WASAPI microphone and PC music mixing, monitoring/broadcast, six VST3 insert slots, session recovery and diagnostics. No purchase, activation, expiry or machine fingerprint.
+          
+          **Prerelease for engineering/field evaluation, not a hardware-qualified stable release.**
+          
+          - Download `SC220-Live-host-QA.zip`, extract and run SC220 Live.exe. Windows 10/11 x64, suitable audio driver required. Unsigned; verify checksums before use.
+          - The host does not bundle ArSonKuPik, sibling VST3s, VB-CABLE or an installer. Compatible separately installed VST3s remain supported. Smart Enhancer uses dry fallback without its compatible plugin.
+          - `SC220-source.zip` and `JUCE-source.zip` contain exact corresponding source. See SOURCE-INFO.json, SHA256SUMS.txt and notices inside the portable ZIP. Project-owned material: AGPL-3.0-only; third-party licenses and trademarks remain in force.
+          - Source commit: e6a864c0287239e6149f90f31b2f074776762c63; Windows CI: https://github.com/masarray/sc220-live/actions/runs/46819830516 (7/7 CTest, six native offline GUI captures, exact source and ZIP verification).
+          - Host ZIP SHA-256: e3da989667e3c4be9411555aa8c525308ec4c949d2b49f51f3064493ef4d9216.
+          - Physical H01–H10, live device/driver/FX acceptance and GitHub administrator security alert/settings review remain unverified. Reachable credential scan had zero high-confidence findings; not a universal security clearance. Historic releases remain unchanged.
+          NOTES
+          gh release create "$TAG" delivery/SC220-Live-host-QA.zip delivery/SC220-host-receipt.json delivery/SC220-source.zip delivery/JUCE-source.zip delivery/SOURCE-INFO.json delivery/SHA256SUMS.txt --repo "$GH_REPO" --target "$COMMIT" --title "SC220 Live v0.1.3 FOSS RC1 — Windows x64" --notes-file release-notes.md --prerelease --draft
+          gh release view "$TAG" --repo "$GH_REPO" --json isDraft,isPrerelease,assets | jq -e '.isDraft and .isPrerelease and ([.assets[].name] | sort) == (["SC220-Live-host-QA.zip","SC220-host-receipt.json","SC220-source.zip","JUCE-source.zip","SOURCE-INFO.json","SHA256SUMS.txt"] | sort) and ([.assets[].size > 0] | all)'
+          gh release edit "$TAG" --repo "$GH_REPO" --draft=false
+          gh release view "$TAG" --repo "$GH_REPO" --json isDraft,isPrerelease,url,assets | jq -e '(.isDraft | not) and .isPrerelease and (.assets | length) == 6'
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$COMMIT"
+          gh release view "$TAG" --repo "$GH_REPO" --json url,isPrerelease,isDraft,assets

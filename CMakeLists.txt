@@ -128,7 +128,11 @@ juce_add_binary_data(SC220LiveAssets
 )
 
 # Public test mode is the default. Licensed historical releases remain separate.
-option(SC220_LIVE_PUBLIC_FREE "Build SC220 Live as a free public application" ON)
+# No commercial/expiry build mode in the public host.
+if(DEFINED SC220_LIVE_PUBLIC_FREE AND NOT SC220_LIVE_PUBLIC_FREE)
+    message(FATAL_ERROR "SC220 is free-only; commercial build mode has been retired")
+endif()
+set(SC220_LIVE_PUBLIC_FREE ON)
 
 # ---------------------------------------------------------------------------
 # SC220 Live

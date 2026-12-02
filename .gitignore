@@ -171,3 +171,15 @@ $RECYCLE.BIN/
 # PowerShell transcripts / local shell state
 PowerShell_transcript.*.txt
 *.clixml
+
+# Additional credential stores
+**/.netrc
+**/.npmrc
+**/.pypirc
+**/.git-credentials
+**/id_rsa
+**/id_ed25519
+**/credentials.json
+**/service-account*.json
+*.jks
+*.keystore

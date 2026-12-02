@@ -1,7 +1,7 @@
 name: SC220 Public Windows ASIO VST3 Build
 on:
   push:
-    branches: [main, feature/original-ui-studio-one-fx-racks, feature/p23-session-persistence, feature/p24-product-qualification, feature/p25-reliability-closure]
+    branches: [main, cleanup/sc220-public-foss-transition, feature/original-ui-studio-one-fx-racks, feature/p23-session-persistence, feature/p24-product-qualification, feature/p25-reliability-closure]
     paths:
       - 'live/**'
       - 'cmake/**'
@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # Preview publishing is guarded to a maintainer branch push.
+  contents: read
 
 concurrency:
   group: sc220-public-windows-${{ github.ref }}
@@ -36,6 +36,8 @@ jobs:
       - name: Source safety and effective generated engine
         shell: pwsh
         run: |
+          python qa/audit_sc220_public_tree.py
+          if ($LASTEXITCODE -ne 0) { throw "Public tree audit failed" }
           python qa/audit_sc220_asio_vst3.py
           if ($LASTEXITCODE -ne 0) { throw "Public realtime source audit failed" }
           cmake -P qa/verify_effective_cmake_pipeline.cmake
@@ -144,45 +146,11 @@ jobs:
           Compress-Archive -Path "sc220-staged/*" -DestinationPath "SC220-Live-Windows-x64-VST3-bundled-preview.zip" -CompressionLevel Optimal -Force
           python scripts/verify_sc220_preview.py "SC220-Live-Windows-x64-VST3-bundled-preview.zip" --commit "${{ github.sha }}" --receipt "SC220-preview-receipt.json"
           if ($LASTEXITCODE -ne 0) { throw 'P24 final ZIP integrity gate failed' }
-      - name: Upload Windows test build (7 days)
+      # Third-party binary distribution rights remain separate from source audit.
+      - name: Upload qualification receipt only
         uses: actions/upload-artifact@v4
         with:
-          name: SC220-Live-Windows-x64-ASIO-VST3-public-preview
-          path: |
-            SC220-Live-Windows-x64-VST3-bundled-preview.zip
-            SC220-preview-receipt.json
+          name: SC220-Windows-package-receipt
+          path: SC220-preview-receipt.json
           retention-days: 7
           if-no-files-found: error
-      - name: Publish public hardware-test ZIP (PR #14, never stable)
-        if: github.event_name == 'push' && github.ref_name == 'feature/original-ui-studio-one-fx-racks' && contains(github.event.head_commit.message, '[publish-preview]')
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference='Stop'
-          $short=$env:GITHUB_SHA.Substring(0,8)
-          $tag="v0.1.3-original-ui-fx3-preview.$short"
-          $zip="SC220-Live-Original-GUI-ASIO-FX3-$short.zip"
-          Copy-Item -LiteralPath "SC220-Live-Windows-x64-VST3-bundled-preview.zip" -Destination $zip
-          $hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          @"
-          SC220 Live Original GUI + native ASIO + per-channel 3 FX inserts
-          WINDOWS PHYSICAL TEST PREVIEW — NOT PRODUCTION STABLE
-
-          Source commit: $env:GITHUB_SHA
-          ZIP SHA256: $hash
-
-          Restores original SC220MainComponent UI, approved SVG fader thumb,
-          Voice/PC Audio 3-slot VST3 DAW inserts, original PC loopback, Smart
-          Enhancer, monitoring, loudness, ducking and master routing.
-          Pinned ArSonKuPik v0.5.26 + ArSonVerb v1.0.1.
-          Voice FX2 auto-loads bundled ArSonVerb.
-
-          Unzip completely, keep Plugins/ beside EXE.
-          Begin with the physical output muted and low monitoring levels.
-          Choose correct ASIO driver, then test 48 kHz at 256/128/64 samples.
-          Record any problems with startup plugins, latency or GUI layout.
-          This build passed CI, not hardware endurance or screenshot parity.
-          "@ | Set-Content "physical-test-notes.txt"
-          gh release create $tag $zip --target $env:GITHUB_SHA --prerelease --title "SC220 Original GUI + ASIO 3 FX Hardware Test ($short)" --notes-file "physical-test-notes.txt"
-          if ($LASTEXITCODE -ne 0) { throw 'Public hardware preview publication failed.' }

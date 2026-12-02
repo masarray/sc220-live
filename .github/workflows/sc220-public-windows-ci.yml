@@ -8,6 +8,11 @@ on:
       - 'qa/**'
       - 'assets/**'
       - 'scripts/verify_sc220_preview.py'
+      - 'scripts/package_sc220_host_qa.py'
+      - 'LICENSES/**'
+      - 'LICENSE'
+      - 'COPYRIGHT.md'
+      - 'THIRD_PARTY_NOTICES.md'
       - 'scripts/analyze_sc220_trace.py'
       - 'docs/P24_HARDWARE_ACCEPTANCE.md'
       - 'CMakeLists.txt'
@@ -64,6 +69,19 @@ jobs:
         run: |
           ctest --test-dir build -C Release --output-on-failure
           if ($LASTEXITCODE -ne 0) { throw "Windows QA failed" }
+      - name: Verify host-only engineering ZIP and receipt
+        if: github.event_name != 'workflow_dispatch' || !inputs.external_compatibility
+        shell: pwsh
+        run: |
+          python scripts/package_sc220_host_qa.py --build build --commit "${{ github.sha }}" --output "SC220-Live-host-QA.zip" --receipt "SC220-host-receipt.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Host-only package gate failed' }
+      - name: Upload host QA receipt only
+        if: github.event_name != 'workflow_dispatch' || !inputs.external_compatibility
+        uses: actions/upload-artifact@v4
+        with:
+          name: SC220-host-QA-receipt
+          path: SC220-host-receipt.json
+          if-no-files-found: error
       - name: Verify official ArSonKuPik VST3 SHA-256 and stage app
         if: github.event_name == 'workflow_dispatch' && inputs.external_compatibility
         shell: pwsh
@@ -163,4 +181,30 @@ jobs:
           name: SC220-Windows-package-receipt
           path: SC220-preview-receipt.json
           retention-days: 7
+          if-no-files-found: error
+      - name: Inject offline GUI capture after unmodified packaging
+        if: github.event_name != 'workflow_dispatch' || !inputs.external_compatibility
+        run: python qa/console-gui/inject_full_window_capture.py build/generated/sc220-monitor/LiveApplication_BroadcastState.cpp
+      - name: Rebuild only QA application target
+        if: github.event_name != 'workflow_dispatch' || !inputs.external_compatibility
+        run: cmake --build build --config Release --target SC220Live --parallel 3
+      - name: Validate six native full-window captures
+        if: github.event_name != 'workflow_dispatch' || !inputs.external_compatibility
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path 'build/SC220Live_artefacts/Release/SC220 Live.exe').Path
+          $out = New-Item -ItemType Directory -Path gui-qa -Force
+          $p = Start-Process -FilePath $exe -WorkingDirectory $out.FullName -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Native capture failed: $($p.ExitCode)" }
+          $pngs = @(Get-ChildItem gui-qa -Filter '*.png')
+          if ($pngs.Count -ne 6) { throw 'Expected six native screenshots' }
+          $rows = @($pngs | Sort-Object Name | ForEach-Object { [ordered]@{ name=$_.Name; bytes=$_.Length; sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() } })
+          [ordered]@{ commit="${{ github.sha }}"; capture_count=6; offline=$true; hardware_qualified=$false; images=$rows } | ConvertTo-Json -Depth 5 | Set-Content SC220-gui-receipt.json
+      - name: Upload GUI receipt only
+        if: github.event_name != 'workflow_dispatch' || !inputs.external_compatibility
+        uses: actions/upload-artifact@v4
+        with:
+          name: SC220-native-GUI-QA-receipt
+          path: SC220-gui-receipt.json
           if-no-files-found: error

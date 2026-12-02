@@ -25,3 +25,7 @@ See [FOSS transition](docs/FOSS_TRANSITION.md) and [third-party notices](THIRD_P
 Existing public releases are historical and do not contain this GUI. Default CI builds and tests the host with an in-tree VST3 fixture, without downloading external plugins. Explicit manual compatibility CI can test legacy external binaries and retains receipts only, not a distributable release. Do not commit credentials, signing keys, logs with personal data, or build packages.
 
 Historical packaging, installer, release approval and publication commands are intentionally disabled on this branch. The current CI recipe is the qualification authority; Run the current local host QA with `powershell -NoProfile -File scripts/run-sc220-local-qa.ps1`; this mirrors CI source gates and CTest without bundling external VST3s. Build the host locally with the CMake commands above. Do not distribute binaries until rights and corresponding-source obligations are resolved.
+
+## Local host-only field package (owner QA, not public distribution)
+
+Run `powershell -NoProfile -File scripts/build-sc220-host-field.ps1` on Windows from a clean candidate checkout. It builds and runs CTest, then produces a SHA-bound ZIP and receipt in dist/ without external plugins. Default CI validates the same package and retains receipt only until rights are cleared. Do not distribute. See docs/FOSS_P1_PROVENANCE.md.

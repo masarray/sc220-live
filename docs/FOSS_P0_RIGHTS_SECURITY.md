@@ -19,3 +19,5 @@ Owner/admin review required:
 - Review historical workflow logs/artifacts, PR text, release assets, external mirrors and credential provider logs. A clean Git scan is not universal clearance. GitHub's ephemeral GITHUB_TOKEN is not a committed credential; keep least-privilege read-only permissions.
 
 Record only scope, date, result and redacted remediation evidence. Do not post raw secrets or sensitive identifiers in public issues.
+
+P0 native host Windows qualification: 7/7 CTest PASS at 4d0ce64, external compatibility steps skipped (https://github.com/masarray/sc220-live/actions/runs/46811625477). This does not resolve rights or administrator checks.

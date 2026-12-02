@@ -4,13 +4,12 @@ This is a public-source transition candidate, not a fully cleared combined FOSS 
 
 ## JUCE 8.0.14
 
-JUCE 8.0.14 is dual-licensed; the intended FOSS path uses its AGPLv3 terms. Verify the exact upstream license and bundled SDK terms before distribution. JUCE remains owned by Raw Material Software Limited.
+JUCE 8.0.14 is dual-licensed; the intended FOSS path uses its AGPLv3 terms. Exact upstream 8.0.14 license and SDK terms reviewed: ASIO GPLv3 alternative, VST3 MIT. See LICENSES and docs/FOSS_P1_PROVENANCE.md; combined-work and corresponding-source obligations remain. JUCE remains owned by Raw Material Software Limited.
 
 ## Plus Jakarta Sans
 
 Plus Jakarta Sans Regular and SemiBold are embedded in the user interface under
-the SIL Open Font License 1.1. The complete text is stored at
-the upstream Plus Jakarta Sans project (exact font provenance and complete license must be retained before publication).
+the SIL Open Font License 1.1. The complete text is retained at assets/fonts/OFL.txt; exact font binary provenance remains to be confirmed.
 
 ## Lucide Icons
 

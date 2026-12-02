@@ -21,3 +21,5 @@ Baseline: 4b1466dd967e8c4d00ab839286a11aa473377640. Owner requested genuinely fr
 - Root LICENSE contains AGPL-3.0-only with COPYRIGHT.md recording the limited grant and outstanding rights. No authorization to relicense other owners' work, publish binaries or rewrite history is implied.
 
 P0 evidence and administrator checklist: [FOSS_P0_RIGHTS_SECURITY.md](FOSS_P0_RIGHTS_SECURITY.md).
+
+P1: exact JUCE/ASIO/VST3 license evidence, local host-only packaging and native GUI regression recipe added; see docs/FOSS_P1_PROVENANCE.md. P0 native qualification at 4d0ce64 passed 7/7 CTest.

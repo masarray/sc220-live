@@ -17,7 +17,7 @@ Settings → Start hardware diagnostics. REC indicates capture; LOG indicates st
 | H08 | Configure distinctive macro/FX states and empty slots, exit normally, reopen; remove external plugin temporarily, retry | Signature Voice/Music, routing, slot state, bypass and empty restore; missing retained; GO LIVE stays OFF |
 | H09 | 60 min continuous realistic voice/music with OBS and all normal FX | No newly introduced callback deadline misses, audible cracks, stalled ASIO or growing secondary queue; record CSV plus OBS/listening observations |
 | H10 | 1180×720 and normal display, high DPI, tray, mini controller | No collisions, clipped controls or hidden FX/editor; attach screenshots |
-| H11 | Source/licence review | AGPL sibling distribution, proprietary host and JUCE/ASIO rights documented; stable release blocked until resolved |
+| H11 | Source/licence review | AGPL host grant scope, sibling distribution if included, JUCE/ASIO rights documented; stable release blocked until resolved |
 
 Run H01 before lower buffers. If the hardware cannot support 64 frames, record NOT SUPPORTED rather than forcing it. Proposed performance acceptance: P99 <= 70% of callback deadline in normal sustained load, zero newly introduced deadline misses; record exceptions with baseline comparison, not a universal guarantee. Electrical latency requires hardware loopback measurement; no zero-latency marketing claim. A missing measurement is NOT RUN, never PASS.
 
@@ -32,3 +32,6 @@ On a clean session temporarily remove one bundled FX before startup; confirm MIS
 P25 routing and latency: with a physical AUX endpoint independent of PC source, verify MUSIC CUE responds to ducking exactly like the PC music lane in Program; no voice is added to cue. Test a trusted nonzero-latency VST3 in a single slot at fixed buffer and compare bypass/enable; change its lookahead if supported and observe temporary aligned-dry fallback, latency label and resumed processing. Large latency above 8192 is rejected (dry). Dynamic vendor restart behavior and audible transitions are NOT proven by the synthetic fixture. Avoid latency-inducing effects in singer monitoring.
 
 When latency changes while FX is active, aligned dry remains selected through at least the new reported delay of fresh processed frames before the 12 ms wet ramp. The test fixture also covers recovery from rejected latency while active. Vendor-specific tails, native reactivation and physical audibility remain manual gates.
+
+## Host-only FOSS transition QA
+The host-only package deliberately contains no VST3 or VB-CABLE driver. H01–H06 can be exercised without bundled plugins; H07–H09 with FX require independently installed compatible plugins under their own terms. Record the actual host ZIP SHA and plugin versions/hashes separately. Missing plugin bypass is not equivalent to full enhancer functionality. No public distribution is cleared.

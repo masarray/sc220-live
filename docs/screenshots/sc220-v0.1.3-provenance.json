@@ -1,0 +1,26 @@
+{
+  "source_commit": "e6a864c0287239e6149f90f31b2f074776762c63",
+  "run_id": 46822944536,
+  "artifact_id": 15577397433,
+  "offline": true,
+  "images": [
+    {
+      "mode": "stereo",
+      "source_name": "stereo-1600x900.png",
+      "png_sha256": "6cea8eb7bad4d085afde128734335496abfb95660466b84f95871e77820e2a7c",
+      "webp_sha256": "874a6cceafb9943aa51d543cd983d1c8b4f91a8a9ae253996086b85fc182b8ea",
+      "width": 1600,
+      "height": 900,
+      "file": "sc220-v0.1.3-stereo.webp"
+    },
+    {
+      "mode": "dual-mono",
+      "source_name": "dual-mono-1600x900.png",
+      "png_sha256": "a7d86a7bb1e2d2c75b65f075047f265ced2eaf3e14334fb70ef9998593cea849",
+      "webp_sha256": "1a6d5131208ba8acff001dede90a77965e7fa9ffe58b2252c3117ab600220adf",
+      "width": 1600,
+      "height": 900,
+      "file": "sc220-v0.1.3-dual-mono.webp"
+    }
+  ]
+}

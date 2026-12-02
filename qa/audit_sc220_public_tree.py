@@ -38,4 +38,42 @@ for name in files:
             print("Possible credential:", name, kind, "(value redacted)")
             issues += 1
 print(f"Tracked file audit: {scanned} scanned; {issues} findings")
+if "--history" in sys.argv:
+    # Full-clone reachable objects. Do not expose matching values or locations
+    # in public CI logs; investigate privately before rotating affected keys.
+    objects = git("rev-list", "--objects", "--all", "--no-object-names").splitlines()
+    obj_input = b"\n".join(objects) + b"\n"
+    checked = subprocess.check_output(
+        ["git", "-C", str(root), "cat-file", "--batch-check"],
+        input=obj_input)
+    blobs = []
+    for line in checked.splitlines():
+        oid, kind, size = line.split()
+        if kind == b"blob":
+            blobs.append((oid, int(size)))
+    hits = dict.fromkeys(compiled, 0)
+    # Stream one object at a time; bounded working memory by blob size.
+    with subprocess.Popen(["git", "-C", str(root), "cat-file", "--batch"],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        for oid, size in blobs:
+            proc.stdin.write(oid + b"\n")
+            proc.stdin.flush()
+            header = proc.stdout.readline().split()
+            if len(header) != 3 or header[0] != oid or header[1] != b"blob" or int(header[2]) != size:
+                raise RuntimeError("Incomplete Git object read")
+            data = proc.stdout.read(size)
+            if len(data) != size or proc.stdout.read(1) != b"\n":
+                raise RuntimeError("Truncated Git object")
+            for kind, pattern in compiled.items():
+                if pattern.search(data):
+                    hits[kind] += 1
+        proc.stdin.close()
+        if proc.wait() != 0:
+            raise RuntimeError("Git object reader failed")
+    history_findings = sum(hits.values())
+    print(f"Reachable history: {len(blobs)} unique blobs; {history_findings} pattern findings")
+    for kind, count in hits.items():
+        if count:
+            print(f"  {kind}: {count} matching blobs (locations and values withheld)")
+    issues += history_findings
 sys.exit(1 if issues else 0)

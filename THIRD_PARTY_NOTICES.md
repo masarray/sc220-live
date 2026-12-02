@@ -1,32 +1,25 @@
 # Third-party notices
 
-SC220 Live itself is proprietary. The following components retain their own
-licence terms and ownership.
+This is a public-source transition candidate, not a completed FOSS license grant. All third-party ownership, licenses and notices remain in effect. See docs/FOSS_TRANSITION.md. Historical proprietary terms are not a new release policy.
 
 ## JUCE 8.0.14
 
-SC220 Live is built with JUCE 8.0.14 under an applicable JUCE closed-source
-distribution licence. JUCE remains owned by Raw Material Software Limited. No
-right to use or redistribute JUCE separately is granted by SC220 Live.
+JUCE 8.0.14 is dual-licensed; the intended FOSS path uses its AGPLv3 terms. Verify the exact upstream license and bundled SDK terms before distribution. JUCE remains owned by Raw Material Software Limited.
 
 ## Plus Jakarta Sans
 
 Plus Jakarta Sans Regular and SemiBold are embedded in the user interface under
 the SIL Open Font License 1.1. The complete text is stored at
-`assets/fonts/OFL.txt` in the private source authority.
+the upstream Plus Jakarta Sans project (exact font provenance and complete license must be retained before publication).
 
 ## Lucide Icons
 
 A focused subset of Lucide SVG icons is embedded under the ISC licence. The
-complete text is stored at `assets/icons/LUCIDE_LICENSE.txt` in the private
-source authority.
+complete text is stored at `assets/icons/LUCIDE_LICENSE.txt`.
 
-## ASK-P Signature Engine v0.5.23
+## External ArSonKuPik VST3 v0.5.26 (proprietary dependency)
 
-The embedded ASK-P Signature DSP, profile bank, headless processor, and local
-activation foundation are proprietary materials supplied by and owned by
-Tutorial Mas Ari / MasArray. SC220 Live pins the reviewed authority commit
-`5757119cab7a1a75f09dcf0edea6e3be97975439`.
+The obsolete embedded ASK-P source snapshot and private gitlink are removed from this candidate. Smart Enhancer uses an independently installed ArSonKuPik VST3, which is described as proprietary by its upstream repository. Do not include it in a FOSS binary distribution unless the applicable rights and source obligations are resolved. Existing CI exercises the pinned plugin for compatibility only.
 
 ## VB-Audio VB-CABLE standard
 
@@ -62,7 +55,7 @@ their own copyright and licence notices.
 - ArSonComp: https://github.com/masarray/arson-comp/tree/0a039ef6d340e26aa01a62df3670f74da1f03a12
 - ArSonVerb: https://github.com/masarray/arsonverb/releases/tag/v1.0.1
 
-**Distribution review needed**: the SC220 host is currently marked proprietary,
+**Distribution review needed**: the SC220 host is undergoing an AGPL transition,
 while each independent VST3 is AGPL-3.0. Separate plugin source and licence
 notices do not automatically resolve every potential combined-work/copyright
 issue. Before stable or commercial redistribution, obtain a documented
@@ -72,3 +65,7 @@ explicitly labelled engineering preview and hardware testing only.
 ## Reverb-SIS rotary renderer (development integration only)
 
 `live/ReverbSisGraphiteSkin.h` originates from ArSonMix commit cc1e1b3fda62e3e5e1ea16a955424381c01f300b, blob 86575a1ae0ede7565533fafd2fe1762e1d0d7990, SPDX AGPL-3.0-only. The body, lighting equations, LED geometry and pointer drawing are preserved; a knob-only cache accessor avoids constructing the unrelated faceplate. Source: https://github.com/masarray/arsonmix/blob/cc1e1b3fda62e3e5e1ea16a955424381c01f300b/engine/builtin_fx/ReverbSisGraphiteSkin.h . This direct source integration is distinct from independently loaded VST3 bundles. Do not distribute a proprietary combined binary until the rights holder has documented the applicable licence/exception or the combined work satisfies applicable terms. No release authorization is implied by the development change.
+
+## Inter
+
+Inter is licensed under SIL OFL 1.1; see `assets/fonts/INTER_LICENSE.txt`.

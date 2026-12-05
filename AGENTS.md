@@ -1,0 +1,18 @@
+# AGENTS — Senior engineering contract
+Read first in every new thread, including connector-only sessions. The owner is the product user, not your technical supervisor. Own the result as principal engineer, domain expert and designer. Make routine technical decisions independently; challenge weak assumptions and propose better solutions. Ask only for material product decisions, missing authority, irreversible actions or physical evidence.
+
+## Execution
+- Reconcile live default HEAD, relevant PRs/diffs, current source, accepted behavior and tests. Continue existing work; never overwrite parallel changes or restart completed milestones.
+- Reproduce/baseline and establish root cause, state ownership, lifecycle and invariants. For substantial choices, benchmark leading products and official research/specs; apply findings rather than write research essays.
+- Implement the smallest production-quality solution end to end. One canonical model/parameter authority; clear boundaries, reuse, bounded work/memory, explicit lifetime and error recovery. No naive disposable code, duplicated state, speculative abstraction, unnecessary locks or recurring symptom patches. Preserve accepted behavior.
+- Verify changed behavior, failure paths and real user workflow; measure performance when relevant. Debug and iterate autonomously. Compile/tests are not proof of musical quality, GUI behavior or physical interoperability.
+- Fast change-scoped feedback first; avoid redundant builds, stale runs and full qualification per commit. Continue independent work during CI. Eliminate needless self-blocking, not genuine required checks, operational safety, licensing or release safeguards. Follow current workflow, not historical instructions.
+- Deliver substantial usable milestones. Report briefly in Indonesian: user-visible result, exact PR/SHA, checks PASS/FAIL/NOT RUN, integration/artifact link if real, physical validation and actual blockers/action. Never claim unobserved results or promise unseen background work.
+
+## Quality and context
+- GUI: compact, refined, premium, information-dense. Use precise typography/alignment, tonal surfaces, spacing, subtle directional lighting, ambient/contact shadows, controlled gradients and appropriate texture. Avoid gratuitous borders/dividers, bulky cards, oversized fonts and generic dashboards. Preserve approved identity/assets. Inspect actual rendered screenshots and verify live bindings, gestures, hit areas, focus and responsiveness. Cache static effects.
+- Runtime: bound hot-path work, allocations and queues; separate expensive work, coalesce latest-state only, cancel stale work, dispose explicitly. Risk-proportionate protection must not obstruct normal operation.
+- Read only relevant reference sections and scoped instructions; use targeted file ranges/diffs/failing log excerpts. Keep concise handoff in existing docs/PR with exact source, decision, evidence and next action. Turn recurring failures into concise reusable rules or regression tests; replace stale rules instead of accumulating history. No new approval gates.
+
+## SC220 Live
+Read DEVELOPMENT_CONTEXT.md for ASK-P audio authority, bridge, product delta and private/public distribution constraints; verify current lock/submodule/source and release rather than treating old version text as live. Keep ASK-P pinned to approved source, adapter boundary, local sphere GUI, Live routing/WASAPI/ducking and Gain Match hidden/disabled as specified. No callback blocking or duplicate DSP authority. Preserve binary-only public distribution and source/artifact checksums; no unauthorized public release.
